@@ -127,8 +127,16 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
         # Flask-Login calls this function to retrieve a User record by token.
         @self.login_manager.user_loader
         def load_user_by_user_token(user_token):
-            user = self.db_manager.UserClass.get_user_by_token(user_token)
-            return user
+            try:
+                user = self.db_manager.UserClass.get_user_by_token(user_token)
+                return user
+            except Exception:
+                # Defense-in-depth: catch any unexpected exception (e.g. stale
+                # remember-me cookie for a deleted user, DB connectivity issue).
+                # Flask-Login treats a None return as 'no user' (anonymous).
+                import traceback
+                traceback.print_exc()
+                return None
 
         # Configure Flask-BabelEx
         # -----------------------

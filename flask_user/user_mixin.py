@@ -43,16 +43,22 @@ class UserMixin(FlaskLoginUserMixin):
 
         # Verify password_ends_with
         token_is_valid = False
+        user = None
         if data_items:
 
             # Load user by User ID
             user_id = data_items[0]
             password_ends_with = data_items[1]
             user = user_manager.db_manager.get_user_by_id(user_id)
-            user_password = '' if user_manager.USER_ENABLE_AUTH0 else user.password[-8:]
 
-            # Make sure that last 8 characters of user password matches
-            token_is_valid = user and user_password==password_ends_with
+            if user:
+                # Short-circuit: only access user.password if user was found.
+                # If user was deleted, user is None and we skip this block,
+                # leaving token_is_valid as False.
+                user_password = '' if user_manager.USER_ENABLE_AUTH0 else user.password[-8:]
+
+                # Make sure that last 8 characters of user password matches
+                token_is_valid = user_password == password_ends_with
 
         return user if token_is_valid else None
 

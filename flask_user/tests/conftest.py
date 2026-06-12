@@ -15,12 +15,13 @@ def app(request):
         SERVER_NAME='localhost'  # Enable url_for() without request context
     )
 
-    # Create app with test settings
-    init_app(the_app, test_config)
-
     # Establish an application context before running the tests.
+    # NOTE: Context must be pushed BEFORE init_app() for Flask-SQLAlchemy 3.x
     ctx = the_app.app_context()
     ctx.push()
+
+    # Create app with test settings
+    init_app(the_app, test_config)
 
     def teardown():
         ctx.pop()
@@ -49,22 +50,28 @@ def db(app, request):
 
 @pytest.fixture(scope='function')
 def session(db, request):
-    """Creates a new database session for a test."""
+    """Creates a new database session for a test with transaction rollback.
+
+    Compatible with Flask-SQLAlchemy 3.x (no create_scoped_session).
+    """
     connection = db.engine.connect()
     transaction = connection.begin()
 
-    options = dict(bind=connection, binds={})
-    session = db.create_scoped_session(options=options)
-
-    db.session = session
+    # Flask-SQLAlchemy 3.x: use begin_nested for a savepoint
+    # within the outer transaction
+    outer_session = db.session
+    outer_session.close()
+    outer_session.configure(bind=connection)
+    outer_session.begin()
 
     def teardown():
-        transaction.rollback()
+        outer_session.rollback()
+        outer_session.close()
+        transaction.close()
         connection.close()
-        session.remove()
 
     request.addfinalizer(teardown)
-    return session
+    return outer_session
 
 @pytest.fixture(scope='session')
 def client(app, db, request):

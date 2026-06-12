@@ -177,9 +177,11 @@ def init_app(app, test_config=None):                # For automated tests
     assert user_manager.USER_EMAIL_SENDER_EMAIL=='noreply@example.com'
 
     # Reset database by dropping, then creating all tables
+    # NOTE: wrap in app_context() for Flask-SQLAlchemy 3.x compatibility
     db_manager = user_manager.db_manager
-    db_manager.drop_all_tables()
-    db_manager.create_all_tables()
+    with app.app_context():
+        db_manager.drop_all_tables()
+        db_manager.create_all_tables()
 
     # For debugging purposes
     token = user_manager.generate_token('abc', 123, 'xyz')
