@@ -94,6 +94,9 @@ class SQLDbAdapter(DbAdapterInterface):
 
         | If USER_IFIND_MODE is 'nocase_collation' this method maps to find_first_object().
         | If USER_IFIND_MODE is 'ifind' this method performs a case insensitive find.
+
+        | Returns the object on success.
+        | Returns ``None`` when no matching object is found.
         """
 
         # Call regular find() if USER_IFIND_MODE is nocase_collation
@@ -107,33 +110,10 @@ class SQLDbAdapter(DbAdapterInterface):
             # Make sure that ObjectClass has a 'field_name' property
             field = getattr(ObjectClass, field_name, None)
             if field is None:
-                raise KeyError("BaseAlchemyAdapter.find_first_object(): Class '%s' has no field '%s'." % (ObjectClass, field_name))
+                raise KeyError("SQLDbAdapter.ifind_first_object(): Class '%s' has no field '%s'." % (ObjectClass, field_name))
 
-            # Add a case sensitive filter to the query
-            query = query.filter(field.ifind(field_value))  # case insensitive!!
-
-        # Execute query
-        return query.first()
-
-    def ifind_first_object(self, ObjectClass, **kwargs):
-        """ Retrieve the first object of type ``ObjectClass``,
-        matching the filters specified in ``**kwargs`` -- case insensitive.
-
-        ``ifind_first_object(User, email='myname@example.com')`` translates to
-        ``User.query.filter(User.email.ilike('myname@example.com')).first()``.
-        """
-
-        # Convert each name/value pair in 'kwargs' into a filter
-        query = ObjectClass.query
-        for field_name, field_value in kwargs.items():
-
-            # Make sure that ObjectClass has a 'field_name' property
-            field = getattr(ObjectClass, field_name, None)
-            if field is None:
-                raise KeyError("BaseAlchemyAdapter.find_first_object(): Class '%s' has no field '%s'." % (ObjectClass, field_name))
-
-            # Add a case sensitive filter to the query
-            query = query.filter(field.ilike(field_value))  # case INsensitive!!
+            # Add a case insensitive filter to the query
+            query = query.filter(field.ilike(field_value))
 
         # Execute query
         return query.first()

@@ -100,12 +100,30 @@ class DynamoDbAdapter(DbAdapterInterface):
 
         | If USER_IFIND_MODE is 'nocase_collation' this method maps to find_first_object().
         | If USER_IFIND_MODE is 'ifind' this method performs a case insensitive find.
+
+        | Returns the object on success.
+        | Returns ``None`` when no matching object is found.
         """
         # Call regular find() if USER_IFIND_MODE is nocase_collation
         if self.user_manager.USER_IFIND_MODE=='nocase_collation':
             return self.find_first_object(ObjectClass, **kwargs)
 
-        raise NotImplementedError
+        # DynamoDB (Flywheel) has no native case-insensitive query, so fall back
+        # to a full scan with Python-side comparison (both sides lowercased).
+        query = self.db.engine.query(ObjectClass)
+        for obj in query.all():
+            match = True
+            for field_name, field_value in kwargs.items():
+                obj_val = getattr(obj, field_name, None)
+                if obj_val is None:
+                    match = False
+                    break
+                if str(obj_val).lower() != str(field_value).lower():
+                    match = False
+                    break
+            if match:
+                return obj
+        return None
 
     def save_object(self, object, **kwargs):
         """ Save object. Only for non-session centric Object-Database Mappers."""

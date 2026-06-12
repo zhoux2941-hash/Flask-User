@@ -11,6 +11,15 @@ class DbAdapterInterface(object):
 
     This interface supports session-based ODMs (``db.session.add()/commit()``)
     as well as object-based ODMs (``object.save()``).
+
+    **Return-value contract for lookup methods**
+
+    All lookup methods (``get_object``, ``find_first_object``,
+    ``ifind_first_object``) **MUST** return ``None`` when no matching object
+    is found.  Implementations **MUST NOT** raise an exception to signal
+    "not found" — callers throughout Flask-User (``DBManager``,
+    form validators, view functions) rely on receiving ``None`` as a
+    stable, consumable "miss" indicator.
     """
 
     def __init__(self, app, db):
@@ -47,12 +56,18 @@ class DbAdapterInterface(object):
     def find_objects(self, ObjectClass, **kwargs):
         """ Retrieve all objects of type ``ObjectClass``,
         matching the specified filters in ``**kwargs`` -- case sensitive.
+
+        | Returns a (possibly empty) iterable/list of matching objects.
         """
         raise NotImplementedError
 
     def find_first_object(self, ObjectClass, **kwargs):
         """ Retrieve the first object of type ``ObjectClass``,
         matching the specified filters in ``**kwargs`` -- case sensitive.
+
+        | Returns the object on success.
+        | Returns ``None`` when no matching object is found.
+        | Implementations **MUST NOT** raise an exception to signal "not found".
         """
         raise NotImplementedError
 
@@ -62,6 +77,9 @@ class DbAdapterInterface(object):
 
         | If USER_IFIND_MODE is 'nocase_collation' this method maps to find_first_object().
         | If USER_IFIND_MODE is 'ifind' this method performs a case insensitive find.
+        | Returns the object on success.
+        | Returns ``None`` when no matching object is found.
+        | Implementations **MUST NOT** raise an exception to signal "not found".
         """
         raise NotImplementedError
 
@@ -69,7 +87,8 @@ class DbAdapterInterface(object):
         """ Retrieve object of type ``ObjectClass`` by ``id``.
 
         | Returns object on success.
-        | Returns None otherwise.
+        | Returns ``None`` when no matching object is found.
+        | Implementations **MUST NOT** raise an exception to signal "not found".
         """
         raise NotImplementedError
 

@@ -51,7 +51,7 @@ class PynamoDbAdapter(DbAdapterInterface):
         """
         filter = None
         for k, v in kwargs.items():
-            cond = ObjectClass.getattr(k) == v
+            cond = getattr(ObjectClass, k) == v
             filter = cond if filter is None else filter & cond
 
         return ObjectClass.scan(filter)
@@ -59,13 +59,18 @@ class PynamoDbAdapter(DbAdapterInterface):
     def find_first_object(self, ObjectClass, **kwargs):
         """ Retrieve the first object of type ``ObjectClass``,
         matching the specified filters in ``**kwargs`` -- case sensitive.
+
+        | Returns the object on success.
+        | Returns ``None`` when no matching object is found.
         """
         filter = None
         for k, v in kwargs.items():
             cond = getattr(ObjectClass, k) == v
             filter = cond if filter is None else filter & cond
 
-        return list(ObjectClass.scan(filter, limit=1))[0]
+        for obj in ObjectClass.scan(filter, limit=1):
+            return obj
+        return None
 
     def ifind_first_object(self, ObjectClass, **kwargs):
         """ Retrieve the first object of type ``ObjectClass``,
@@ -73,6 +78,9 @@ class PynamoDbAdapter(DbAdapterInterface):
 
         | If USER_IFIND_MODE is 'nocase_collation' this method maps to find_first_object().
         | If USER_IFIND_MODE is 'ifind' this method performs a case insensitive find.
+
+        | Returns the object on success.
+        | Returns ``None`` when no matching object is found.
         """
         from pynamodb.attributes import UnicodeAttribute
 
@@ -81,18 +89,28 @@ class PynamoDbAdapter(DbAdapterInterface):
 
         # The below is horrendously slow on a large user database, but DynamoDB
         # has no support for case insensitive search, so we have to scan.
-        # We try and be a little smart and use any non-unicode filters in the scan, thought.
+        # We try and be a little smart and use any non-unicode filters in the scan, though.
 
-        tfilters = {k: v.lower() for k, v in kwargs.items() if type(getattr(ObjectClass, k)) == UnicodeAttribute}
+        # Separate kwargs into Unicode (case-insensitive) and non-Unicode (exact) filters.
+        # For Unicode fields we pre-lowercase the search value so we can compare
+        # against lowercased object attributes during the Python-side filter pass.
+        unicode_keys = {k for k, v in kwargs.items()
+                        if isinstance(getattr(ObjectClass, k, None), UnicodeAttribute)}
 
+        tfilters = {k: kwargs[k].lower() for k in unicode_keys}
+
+        # Build the DynamoDB scan filter from non-Unicode fields only
         ntfilter = None
-        for k in [k for k in kwargs if k not in tfilters]:
-            cond = getattr(ObjectClass, k) == kwargs[k]
-            ntfilter = cond if ntfilter is None else ntfilter & cond
+        for k in kwargs:
+            if k not in unicode_keys:
+                cond = getattr(ObjectClass, k) == kwargs[k]
+                ntfilter = cond if ntfilter is None else ntfilter & cond
 
+        # Scan and apply Unicode filters in Python (both sides lowercased)
         for o in ObjectClass.scan(ntfilter):
-            for k in tfilters:
-                if getattr(o, k, None).lower() != kwargs[k]:
+            for k, expected in tfilters.items():
+                obj_val = getattr(o, k, None)
+                if obj_val is None or obj_val.lower() != expected:
                     break
             else:
                 # all match
