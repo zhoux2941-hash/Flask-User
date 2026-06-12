@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"import pytest, flask_user, flask_sqlalchemy; print\\(''''pytest'''', pytest.__version__\\); print\\(''''ok''''\\)\")",
+      "Bash(pip --version)",
+      "Bash(pip list:*)",
+      "Bash(python .verify_ifind_tmp.py)",
+      "Bash(python -m py_compile flask_user/db_adapters/db_adapter_interface.py flask_user/db_adapters/sql_db_adapter.py flask_user/db_adapters/mongo_db_adapter.py flask_user/db_adapters/pynamo_db_adapter.py flask_user/db_adapters/dynamo_db_adapter.py flask_user/tests/test_ifind_modes.py)"
+    ]
+  }
+}

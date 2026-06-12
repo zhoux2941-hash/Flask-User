@@ -60,8 +60,36 @@ class DbAdapterInterface(object):
         """ Retrieve the first object of type ``ObjectClass``,
         matching the specified filters in ``**kwargs`` -- case insensitive.
 
-        | If USER_IFIND_MODE is 'nocase_collation' this method maps to find_first_object().
-        | If USER_IFIND_MODE is 'ifind' this method performs a case insensitive find.
+        This method implements the single case-insensitive-find rule that is
+        shared by every DbAdapter. A case insensitive lookup can be satisfied in
+        exactly two ways, and Flask-User keeps these two paths strictly separate:
+
+        | - ``USER_IFIND_MODE == 'nocase_collation'``: the database column itself
+        |     is configured with a case insensitive collation (e.g.
+        |     ``collation='NOCASE'`` in SQLAlchemy), so the *database* performs the
+        |     case folding. A plain (case sensitive) ``find_first_object()`` suffices.
+        | - ``USER_IFIND_MODE == 'ifind'`` (default): the *framework* performs the
+        |     case insensitive lookup, delegated to the backend-specific
+        |     :meth:`_ifind_first_object`.
+
+        Because the dispatch lives here, all DbAdapters honor ``USER_IFIND_MODE``
+        identically; subclasses only implement the framework-side query.
+        """
+        # Path 1: the database is responsible for case insensitivity (collation).
+        if self.user_manager.USER_IFIND_MODE == 'nocase_collation':
+            return self.find_first_object(ObjectClass, **kwargs)
+
+        # Path 2: the framework is responsible for case insensitivity.
+        return self._ifind_first_object(ObjectClass, **kwargs)
+
+    def _ifind_first_object(self, ObjectClass, **kwargs):
+        """ Backend-specific case insensitive find, used when the framework
+        performs the case folding (``USER_IFIND_MODE == 'ifind'``).
+
+        Subclasses must implement this to issue a genuinely case insensitive
+        query (e.g. SQL ``ILIKE``, MongoEngine ``__iexact``). It is only ever
+        called by :meth:`ifind_first_object` and never directly, so it must not
+        re-check ``USER_IFIND_MODE``.
         """
         raise NotImplementedError
 

@@ -67,22 +67,21 @@ class PynamoDbAdapter(DbAdapterInterface):
 
         return list(ObjectClass.scan(filter, limit=1))[0]
 
-    def ifind_first_object(self, ObjectClass, **kwargs):
+    def _ifind_first_object(self, ObjectClass, **kwargs):
         """ Retrieve the first object of type ``ObjectClass``,
         matching the specified filters in ``**kwargs`` -- case insensitive.
 
-        | If USER_IFIND_MODE is 'nocase_collation' this method maps to find_first_object().
-        | If USER_IFIND_MODE is 'ifind' this method performs a case insensitive find.
+        This is the framework-side case insensitive find, used when
+        ``USER_IFIND_MODE == 'ifind'``. The ``USER_IFIND_MODE`` dispatch lives in
+        :meth:`DbAdapterInterface.ifind_first_object`.
         """
         from pynamodb.attributes import UnicodeAttribute
 
-        if self.user_manager.USER_IFIND_MODE == 'nocase_collation':
-            return self.find_first_object(ObjectClass, **kwargs)
-
         # The below is horrendously slow on a large user database, but DynamoDB
         # has no support for case insensitive search, so we have to scan.
-        # We try and be a little smart and use any non-unicode filters in the scan, thought.
+        # We try and be a little smart and use any non-unicode filters in the scan, though.
 
+        # String filters are matched case insensitively: store the lowercased value.
         tfilters = {k: v.lower() for k, v in kwargs.items() if type(getattr(ObjectClass, k)) == UnicodeAttribute}
 
         ntfilter = None
@@ -92,7 +91,8 @@ class PynamoDbAdapter(DbAdapterInterface):
 
         for o in ObjectClass.scan(ntfilter):
             for k in tfilters:
-                if getattr(o, k, None).lower() != kwargs[k]:
+                # Compare the stored value (lowercased) against the lowercased filter value
+                if getattr(o, k, None).lower() != tfilters[k]:
                     break
             else:
                 # all match

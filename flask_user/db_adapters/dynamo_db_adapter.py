@@ -94,17 +94,14 @@ class DynamoDbAdapter(DbAdapterInterface):
         out = query.first(desc=True)#, attributes=['password'])
         return out
 
-    def ifind_first_object(self, ObjectClass, **kwargs):
-        """ Retrieve the first object of type ``ObjectClass``,
-        matching the specified filters in ``**kwargs`` -- case insensitive.
+    def _ifind_first_object(self, ObjectClass, **kwargs):
+        """ Framework-side case insensitive find (``USER_IFIND_MODE == 'ifind'``).
 
-        | If USER_IFIND_MODE is 'nocase_collation' this method maps to find_first_object().
-        | If USER_IFIND_MODE is 'ifind' this method performs a case insensitive find.
+        Flywheel/DynamoDB has no case insensitive query support, so this path is
+        not implemented. Use ``USER_IFIND_MODE = 'nocase_collation'`` instead,
+        which is handled by :meth:`DbAdapterInterface.ifind_first_object` via a
+        plain find_first_object().
         """
-        # Call regular find() if USER_IFIND_MODE is nocase_collation
-        if self.user_manager.USER_IFIND_MODE=='nocase_collation':
-            return self.find_first_object(ObjectClass, **kwargs)
-
         raise NotImplementedError
 
     def save_object(self, object, **kwargs):
