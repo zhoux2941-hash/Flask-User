@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"import flask_mail, inspect; print\\(''''flask_mail'''', getattr\\(flask_mail,''''__version__'''',''''?''''\\)\\); print\\(inspect.signature\\(flask_mail.Message.__init__\\)\\)\")",
+      "Bash(python -c \"import flask_sendmail, inspect; print\\(''''flask_sendmail ok''''\\); from flask_sendmail import Message; print\\(inspect.signature\\(Message.__init__\\)\\)\")",
+      "Bash(python -c \"import sendgrid, inspect; print\\(''''sendgrid'''', getattr\\(sendgrid,''''__version__'''',''''?''''\\)\\); from sendgrid.helpers.mail import Mail, Email; print\\([a for a in dir\\(Mail\\) if not a.startswith\\(''''__''''\\)]\\)\")",
+      "Bash(python -c \"import flask_sendmail.message as m, inspect; print\\(inspect.getsourcefile\\(m\\)\\)\")",
+      "Bash(python -c \"from sendgrid.helpers.mail import Header, Email, ReplyTo\")",
+      "Bash(python -c \"from sendgrid.helpers.mail import Header, Email; print\\(''''Header+Email OK''''\\); import inspect; print\\(''''Email init:'''', inspect.signature\\(Email.__init__\\)\\); print\\(''''Header init:'''', inspect.signature\\(Header.__init__\\)\\)\")",
+      "Bash(python -c \":*)",
+      "Bash(python -m pytest flask_user/tests/test_email_adapters.py -v)",
+      "Bash(python -m pytest \"flask_user/tests/test_email_adapters.py::test_email_settings_defaults\" -v --tb=long)",
+      "Bash(python -m pytest flask_user/tests/ -q)",
+      "Bash(python _verify_replyto.py)",
+      "Bash(python -m pytest flask_user/tests/test_misc.py -v)"
+    ]
+  }
+}

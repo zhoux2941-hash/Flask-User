@@ -27,6 +27,26 @@ Flask-User works with the SMTPEmailAdapter by default, but another EmailAdapter 
 
 --------
 
+.. _CustomizingReplyToAndHeaders:
+
+Reply-To and custom email headers
+---------------------------------
+Flask-User can add a ``Reply-To`` address and/or custom email headers to every
+email it sends. These are configured via app config settings::
+
+    USER_EMAIL_REPLY_TO_EMAIL = 'support@example.com'   # Optional Reply-To address
+    USER_EMAIL_REPLY_TO_NAME = 'Support'                # Optional Reply-To name
+    USER_EMAIL_HEADERS = {'X-Campaign': 'welcome'}      # Optional dict of extra headers
+
+When these settings are left at their defaults, Flask-User sends emails exactly as before.
+
+.. note::
+
+    The ``SendmailEmailAdapter`` supports ``Reply-To`` but **not** custom headers.
+    Setting ``USER_EMAIL_HEADERS`` while using the SendmailEmailAdapter raises a ``ConfigError``.
+
+--------
+
 Customizing Email messages
 --------------------------
 

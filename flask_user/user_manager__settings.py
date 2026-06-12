@@ -94,6 +94,20 @@ class UserManager__Settings(object):
     #: | Optional. Defaults to USER_APP_NAME setting.
     USER_EMAIL_SENDER_NAME = ''
 
+    #: | Reply-To email address, used by the EmailAdapters.
+    #: | Optional. No Reply-To header is added when left empty.
+    USER_EMAIL_REPLY_TO_EMAIL = ''
+
+    #: | Reply-To name, used by the EmailAdapters.
+    #: | Optional. Combined with USER_EMAIL_REPLY_TO_EMAIL when set.
+    USER_EMAIL_REPLY_TO_NAME = ''
+
+    #: | Dictionary of extra email headers, used by the EmailAdapters.
+    #: | Optional. No extra headers are added when left empty.
+    #: | Note: The SendmailEmailAdapter does not support custom headers
+    #: |   and raises a ConfigError when this setting is used.
+    USER_EMAIL_HEADERS = None
+
     #: | The way Flask-User handles case insensitive searches.
     #: | Valid options are:
     #: | - 'ifind' (default): Use the case insensitive ifind_first_object()

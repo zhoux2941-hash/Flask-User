@@ -18,8 +18,11 @@ while shielding the Flask-User code from the underlying implementation.
             self.sender_name = self.app.user_manager.USER_EMAIL_SENDER_NAME
             self.sender_email = self.app.user_manager.USER_EMAIL_SENDER_EMAIL
 
-        def send_email_message(...):
+        def send_email_message(self, recipient, subject, html_message, text_message,
+                               sender_email, sender_name,
+                               reply_to_email=None, reply_to_name=None, headers=None):
             # use self.sender_name and self.sender_email here...
+            # apply reply_to_email, reply_to_name and headers when provided...
 
 .. _CustomEmailAdapters:
 

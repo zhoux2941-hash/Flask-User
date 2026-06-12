@@ -24,6 +24,9 @@ class EmailManager(object):
         self.user_manager = app.user_manager
         self.sender_name = self.user_manager.USER_EMAIL_SENDER_NAME
         self.sender_email = self.user_manager.USER_EMAIL_SENDER_EMAIL
+        self.reply_to_email = self.user_manager.USER_EMAIL_REPLY_TO_EMAIL
+        self.reply_to_name = self.user_manager.USER_EMAIL_REPLY_TO_NAME
+        self.headers = self.user_manager.USER_EMAIL_HEADERS
 
         # Ensure that USER_EMAIL_SENDER_EMAIL is set
         if not self.sender_email:
@@ -187,9 +190,20 @@ class EmailManager(object):
         # Render text message
         text_message = render_template(template_filename+'_message.txt', **kwargs)
 
-        # Send email via configured EmailAdapter
-        self.user_manager.email_adapter.send_email_message(
-            email, subject, html_message, text_message,
-            self.sender_email, self.sender_name)
+        # Send email via configured EmailAdapter.
+        # Only pass the optional reply-to/headers arguments when they are
+        # configured, so the default call is unchanged and custom EmailAdapters
+        # implementing the original signature keep working.
+        if self.reply_to_email or self.reply_to_name or self.headers:
+            self.user_manager.email_adapter.send_email_message(
+                email, subject, html_message, text_message,
+                self.sender_email, self.sender_name,
+                reply_to_email=self.reply_to_email,
+                reply_to_name=self.reply_to_name,
+                headers=self.headers)
+        else:
+            self.user_manager.email_adapter.send_email_message(
+                email, subject, html_message, text_message,
+                self.sender_email, self.sender_name)
 
 

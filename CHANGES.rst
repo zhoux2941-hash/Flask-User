@@ -22,6 +22,11 @@ For all of the above we finally had to break compatibility with **v0.6 (stable)*
 For non-customized Flask-User apps, the porting is relatively straightforward.
 See the 'Porting from v0.6 to v1.0+' section in our docs.
 
+* Unreleased:
+    * Added ``Reply-To`` and custom email header support to all EmailAdapters via the
+      ``USER_EMAIL_REPLY_TO_EMAIL``, ``USER_EMAIL_REPLY_TO_NAME`` and ``USER_EMAIL_HEADERS``
+      settings. The SendmailEmailAdapter does not support custom headers and raises a
+      ``ConfigError`` when ``USER_EMAIL_HEADERS`` is set.
 * v1.0.2.3:
     * Display "flash" message when change password fails
       (see `#239 <https://github.com/lingthio/Flask-User/issues/239>`_).
