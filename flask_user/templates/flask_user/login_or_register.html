@@ -13,7 +13,7 @@
     {{ login_form.hidden_tag() }}
 
     {# Username or Email #}
-    {% set field = login_form.username if user_manager.USER_ENABLE_USERNAME else login_form.email %}
+    {% set field = login_form.username if user_manager.is_feature_enabled('username') else login_form.email %}
     {{ render_field(field, tabindex=110) }}
 
     {# Password #}
@@ -27,7 +27,7 @@
     {# Submit button #}
     {{ render_submit_field(login_form.submit, tabindex=180) }}
 </form>
-    {% if user_manager.USER_ENABLE_FORGOT_PASSWORD %}
+    {% if user_manager.is_feature_enabled('forgot_password') %}
         <p>
             <br/>
             <a href="{{ url_for('user.forgot_password') }}" tabindex='190'>
@@ -45,10 +45,10 @@
     {{ register_form.hidden_tag() }}
 
     {# Username or Email #}
-    {% set field = register_form.username if user_manager.USER_ENABLE_USERNAME else register_form.email %}
+    {% set field = register_form.username if user_manager.is_feature_enabled('username') else register_form.email %}
     {{ render_field(field, tabindex=210) }}
 
-    {% if user_manager.USER_ENABLE_EMAIL and user_manager.USER_ENABLE_USERNAME %}
+    {% if user_manager.is_feature_enabled('email') and user_manager.is_feature_enabled('username') %}
         {{ render_field(register_form.email, tabindex=220) }}
     {% endif %}
 

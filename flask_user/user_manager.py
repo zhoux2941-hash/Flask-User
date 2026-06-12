@@ -277,6 +277,48 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
     # def username_is_valid(username):
     #     return USERNAME_REGEX.match(username) is not None
 
+    # ***** Feature settings *****
+
+    def is_feature_enabled(self, feature):
+        """Single source of truth for whether a feature is *effectively* enabled.
+
+        This applies the dependencies between feature settings (for example
+        'forgot_password' requires 'email', 'change_username' requires
+        'username') and is the one decision that the settings check, the URL
+        route stubs, the form validation and the templates all consult.
+        Keeping the logic here -- instead of re-deriving it in each layer --
+        ensures a disabled feature is rejected consistently at every step,
+        rather than rendering a form that fails only on submit.
+        """
+        email = bool(self.USER_ENABLE_EMAIL)
+        username = bool(self.USER_ENABLE_USERNAME)
+
+        if feature == 'email':
+            return email
+        if feature == 'username':
+            return username
+        # Logging in requires at least one identity field (username or email).
+        if feature == 'login':
+            return email or username
+        if feature == 'register':
+            return bool(self.USER_ENABLE_REGISTER) and (email or username)
+        if feature == 'change_username':
+            return bool(self.USER_ENABLE_CHANGE_USERNAME) and username
+        if feature == 'change_password':
+            return bool(self.USER_ENABLE_CHANGE_PASSWORD)
+        if feature == 'confirm_email':
+            return bool(self.USER_ENABLE_CONFIRM_EMAIL) and email
+        if feature == 'forgot_password':
+            return bool(self.USER_ENABLE_FORGOT_PASSWORD) and email
+        if feature == 'multiple_emails':
+            return bool(self.USER_ENABLE_MULTIPLE_EMAILS) and email \
+                and bool(self.db_manager.UserEmailClass)
+        if feature == 'invite_user':
+            return bool(self.USER_ENABLE_INVITE_USER) \
+                and bool(self.db_manager.UserInvitationClass)
+
+        raise KeyError("Unknown Flask-User feature: %r" % (feature,))
+
     # ***** Private methods *****
 
     def _check_settings(self, app):
@@ -347,23 +389,23 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
         # Disable settings that rely on a feature setting that's not enabled
         # ------------------------------------------------------------------
 
-        # USER_ENABLE_REGISTER=True must have USER_ENABLE_USERNAME=True or USER_ENABLE_EMAIL=True.
-        if not self.USER_ENABLE_USERNAME and not self.USER_ENABLE_EMAIL:
-            self.USER_ENABLE_REGISTER = False
+        # Normalize the feature-entry flags so that disabled dependencies
+        # cascade. The dependency rules live in is_feature_enabled() -- the
+        # single source of truth shared with the route stubs, forms and
+        # templates -- so we don't re-implement them here.
+        self.USER_ENABLE_REGISTER = self.is_feature_enabled('register')
+        self.USER_ENABLE_CHANGE_USERNAME = self.is_feature_enabled('change_username')
+        self.USER_ENABLE_CONFIRM_EMAIL = self.is_feature_enabled('confirm_email')
+        self.USER_ENABLE_FORGOT_PASSWORD = self.is_feature_enabled('forgot_password')
+        self.USER_ENABLE_MULTIPLE_EMAILS = self.is_feature_enabled('multiple_emails')
 
-        # Settings that depend on USER_ENABLE_EMAIL
+        # Secondary email settings have no route/form/template of their own,
+        # but must be silenced when email is disabled.
         if not self.USER_ENABLE_EMAIL:
-            self.USER_ENABLE_CONFIRM_EMAIL = False
-            self.USER_ENABLE_MULTIPLE_EMAILS = False
-            self.USER_ENABLE_FORGOT_PASSWORD = False
             self.USER_SEND_PASSWORD_CHANGED_EMAIL = False
             self.USER_SEND_REGISTERED_EMAIL = False
             self.USER_SEND_USERNAME_CHANGED_EMAIL = False
             self.USER_REQUIRE_INVITATION = False
-
-        # Settings that depend on USER_ENABLE_USERNAME
-        if not self.USER_ENABLE_USERNAME:
-            self.USER_ENABLE_CHANGE_USERNAME = False
 
     def _add_url_routes(self, app):
         """Configure a list of URLs to route to their corresponding view method.."""
@@ -382,52 +424,53 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
         #     return self.auth0_callback_view()
 
         def change_password_stub():
-            if not self.USER_ENABLE_CHANGE_PASSWORD: abort(404)
+            if not self.is_feature_enabled('change_password'): abort(404)
             return self.change_password_view()
 
         def change_username_stub():
-            if not self.USER_ENABLE_CHANGE_USERNAME: abort(404)
+            if not self.is_feature_enabled('change_username'): abort(404)
             return self.change_username_view()
 
         def confirm_email_stub(token):
-            if not self.USER_ENABLE_CONFIRM_EMAIL: abort(404)
+            if not self.is_feature_enabled('confirm_email'): abort(404)
             return self.confirm_email_view(token)
 
         def edit_user_profile_stub():
             return self.edit_user_profile_view()
 
         def email_action_stub(id, action):
-            if not self.USER_ENABLE_MULTIPLE_EMAILS or not self.db_manager.UserEmailClass: abort(404)
+            if not self.is_feature_enabled('multiple_emails'): abort(404)
             return self.email_action_view(id, action)
 
         def forgot_password_stub():
-            if not self.USER_ENABLE_FORGOT_PASSWORD: abort(404)
+            if not self.is_feature_enabled('forgot_password'): abort(404)
             return self.forgot_password_view()
 
         def manage_emails_stub():
-            if not self.USER_ENABLE_MULTIPLE_EMAILS or not self.db_manager.UserEmailClass: abort(404)
+            if not self.is_feature_enabled('multiple_emails'): abort(404)
             return self.manage_emails_view()
 
         def invite_user_stub():
-            if not self.USER_ENABLE_INVITE_USER: abort(404)
+            if not self.is_feature_enabled('invite_user'): abort(404)
             return self.invite_user_view()
 
         def login_stub():
+            if not self.is_feature_enabled('login'): abort(404)
             return self.login_view()
 
         def logout_stub():
             return self.logout_view()
 
         def register_stub():
-            if not self.USER_ENABLE_REGISTER: abort(404)
+            if not self.is_feature_enabled('register'): abort(404)
             return self.register_view()
 
         def resend_email_confirmation_stub():
-            if not self.USER_ENABLE_CONFIRM_EMAIL: abort(404)
+            if not self.is_feature_enabled('confirm_email'): abort(404)
             return self.resend_email_confirmation_view()
 
         def reset_password_stub(token):
-            if not self.USER_ENABLE_FORGOT_PASSWORD: abort(404)
+            if not self.is_feature_enabled('forgot_password'): abort(404)
             return self.reset_password_view(token)
 
         # def unconfirmed_email_stub():

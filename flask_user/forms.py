@@ -166,14 +166,14 @@ class LoginForm(FlaskForm):
     def __init__(self, *args, **kwargs):
         super(LoginForm, self).__init__(*args, **kwargs)
         user_manager =  current_app.user_manager
-        if user_manager.USER_ENABLE_USERNAME and user_manager.USER_ENABLE_EMAIL:
+        if user_manager.is_feature_enabled('username') and user_manager.is_feature_enabled('email'):
             # Renamed 'Username' label to 'Username or Email'
             self.username.label.text = _('Username or Email')
 
     def validate(self):
         # Remove fields depending on configuration
         user_manager =  current_app.user_manager
-        if user_manager.USER_ENABLE_USERNAME:
+        if user_manager.is_feature_enabled('username'):
             delattr(self, 'email')
         else:
             delattr(self, 'username')
@@ -185,12 +185,12 @@ class LoginForm(FlaskForm):
         # Find user by username and/or email
         user = None
         user_email = None
-        if user_manager.USER_ENABLE_USERNAME:
+        if user_manager.is_feature_enabled('username'):
             # Find user by username
             user = user_manager.db_manager.find_user_by_username(self.username.data)
 
             # Find user by email address (username field)
-            if not user and user_manager.USER_ENABLE_EMAIL:
+            if not user and user_manager.is_feature_enabled('email'):
                 user, user_email = user_manager.db_manager.get_user_and_user_email_by_email(self.username.data)
 
         else:
@@ -203,11 +203,11 @@ class LoginForm(FlaskForm):
 
         # Handle unsuccessful authentication
         # Email, Username or Email/Username depending on settings
-        if user_manager.USER_ENABLE_USERNAME and user_manager.USER_ENABLE_EMAIL:
+        if user_manager.is_feature_enabled('username') and user_manager.is_feature_enabled('email'):
             username_or_email_field = self.username
             username_or_email_text = (_('Username/Email'))
             show_does_not_exist = user_manager.USER_SHOW_EMAIL_DOES_NOT_EXIST or user_manager.USER_SHOW_USERNAME_DOES_NOT_EXIST
-        elif user_manager.USER_ENABLE_USERNAME:
+        elif user_manager.is_feature_enabled('username'):
             username_or_email_field = self.username
             username_or_email_text = (_('Username'))
             show_does_not_exist = user_manager.USER_SHOW_USERNAME_DOES_NOT_EXIST
@@ -260,14 +260,14 @@ class RegisterForm(FlaskForm):
     def validate(self):
         # remove certain form fields depending on user manager config
         user_manager =  current_app.user_manager
-        if not user_manager.USER_ENABLE_USERNAME:
+        if not user_manager.is_feature_enabled('username'):
             delattr(self, 'username')
-        if not user_manager.USER_ENABLE_EMAIL:
+        if not user_manager.is_feature_enabled('email'):
             delattr(self, 'email')
         if not user_manager.USER_REQUIRE_RETYPE_PASSWORD:
             delattr(self, 'retype_password')
         # # Add custom username validator if needed
-        # if user_manager.USER_ENABLE_USERNAME:
+        # if user_manager.is_feature_enabled('username'):
         #     has_been_added = False
         #     for v in self.username.validators:
         #         if v==user_manager.username_validator:
