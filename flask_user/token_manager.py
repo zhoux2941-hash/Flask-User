@@ -59,8 +59,9 @@ class TokenManager(object):
     def generate_token(self, *args):
         """ Convert a list of integers or strings, specified by ``*args``, into an encrypted, timestamped, and signed token.
 
-        Note: strings may not contain any ``'|'`` characters, nor start with a ``'~'`` character
-        as these are used as separators and integer indicators for encoding.
+        Strings **must not** contain the separator character ``'|'`` and **must not**
+        start with the integer prefix ``'~'``.  These constraints are enforced at
+        runtime — a ``ValueError`` is raised for any data item that violates them.
 
         Example:
 
@@ -107,7 +108,7 @@ class TokenManager(object):
         try:
             concatenated_str = self.decrypt_string(token, expiration_in_seconds)
             data_items = self.decode_data_items(concatenated_str)
-        except InvalidToken:
+        except (InvalidToken, ValueError):
             data_items = None
 
         return data_items
@@ -169,6 +170,22 @@ class TokenManager(object):
             else:
                 arg_str = str(arg)
 
+            # Validate that the encoded string does not contain reserved characters.
+            # The SEPARATOR ('|') is used to delimit items and the INTEGER_PREFIX ('~')
+            # marks integer-encoded items.  Allowing either in a plain string would
+            # silently corrupt the encoding and cause decode-time misalignment.
+            if not isinstance(arg, int):
+                if self.SEPARATOR in arg_str:
+                    raise ValueError(
+                        "Token data item must not contain the separator "
+                        "character {!r}. Got: {!r}".format(self.SEPARATOR, arg_str)
+                    )
+                if arg_str.startswith(self.INTEGER_PREFIX):
+                    raise ValueError(
+                        "Token data item must not start with the integer "
+                        "prefix {!r}. Got: {!r}".format(self.INTEGER_PREFIX, arg_str)
+                    )
+
             str_list.append(arg_str)
 
         # Concatenate strings with '|' separators
@@ -189,7 +206,16 @@ class TokenManager(object):
 
             # '~base-64-strings' are decoded into integers.
             if len(str)>=1 and str[0]==self.INTEGER_PREFIX:
-                item = self.decode_int(str[1:])
+                int_str = str[1:]
+                # Defense-in-depth: reject items with characters outside the
+                # base-64 alphabet instead of crashing with a KeyError.
+                for c in int_str:
+                    if c not in self.ALPHABET_REVERSE:
+                        raise ValueError(
+                            "Invalid character {!r} in integer-encoded "
+                            "token item {!r}".format(c, str)
+                        )
+                item = self.decode_int(int_str)
 
             # Strings are decoded as-is.
             else:
