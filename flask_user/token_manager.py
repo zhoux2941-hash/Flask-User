@@ -23,6 +23,11 @@ class TokenManager(object):
     BASE = len(ALPHABET)
     INTEGER_PREFIX = '~'
     SEPARATOR = '|'
+    # The concatenated string is encrypted (and base64-encoded) by Fernet before it
+    # becomes the token, so it need not be URL-safe. A backslash escapes SEPARATOR and
+    # INTEGER_PREFIX (and itself) inside string items. ESCAPE is not part of ALPHABET,
+    # so base-64 encoded integers never contain it and never need escaping.
+    ESCAPE = '\\'
 
     # *** Public methods ***
 
@@ -59,8 +64,9 @@ class TokenManager(object):
     def generate_token(self, *args):
         """ Convert a list of integers or strings, specified by ``*args``, into an encrypted, timestamped, and signed token.
 
-        Note: strings may not contain any ``'|'`` characters, nor start with a ``'~'`` character
-        as these are used as separators and integer indicators for encoding.
+        String items may contain any characters: the ``'|'`` separator and a leading
+        ``'~'`` integer-indicator are escaped during encoding and restored during
+        decoding, so values round-trip losslessly.
 
         Example:
 
@@ -147,9 +153,13 @@ class TokenManager(object):
     def encode_data_items(self, *args):
         """ Encodes a list of integers and strings into a concatenated string.
 
-        - encode string items as-is.
+        - encode string items with reserved characters escaped (see ``_escape_string``).
         - encode integer items as base-64 with a ``'~'`` prefix.
         - concatenate encoded items with a ``'|'`` separator.
+
+        String items may contain any characters; the ``'|'`` separator, the ``'~'``
+        integer-prefix and the escape character itself are escaped so that
+        ``decode_data_items()`` reconstructs the original values losslessly.
 
         Example:
             ``encode_data_items('abc', 123, 'xyz')`` returns ``'abc|~B7|xyz'``
@@ -157,17 +167,18 @@ class TokenManager(object):
         str_list = []
         for arg in args:
 
-            # encode string items as-is
+            # encode string items with reserved characters escaped
             if isinstance(arg, str):
-                arg_str = arg
+                arg_str = self._escape_string(arg)
 
-            # encode integer items as base-64 strings with a '~' character in front
+            # encode integer items as base-64 strings with a '~' character in front.
+            # encode_int() only emits ALPHABET characters, so no escaping is needed.
             elif isinstance(arg, int):
                 arg_str = self.INTEGER_PREFIX + self.encode_int(arg)
 
-            # convert other types to string
+            # convert other types to string, then escape reserved characters
             else:
-                arg_str = str(arg)
+                arg_str = self._escape_string(str(arg))
 
             str_list.append(arg_str)
 
@@ -179,26 +190,85 @@ class TokenManager(object):
     def decode_data_items(self, concatenated_str):
         """Decodes a concatenated string into a list of integers and strings.
 
+        Splitting respects escaped separators and string items are unescaped, making
+        this the exact inverse of ``encode_data_items()``.
+
         Example:
             ``decode_data_items('abc|~B7|xyz')`` returns ``['abc', 123, 'xyz']``
         """
 
         data_items = []
-        str_list = concatenated_str.split(self.SEPARATOR)
-        for str in str_list:
+        for item_str in self._split_escaped(concatenated_str):
 
-            # '~base-64-strings' are decoded into integers.
-            if len(str)>=1 and str[0]==self.INTEGER_PREFIX:
-                item = self.decode_int(str[1:])
+            # '~base-64-strings' are decoded into integers. Only genuine integer items
+            # begin with an unescaped '~'; a string that started with '~' was escaped to
+            # '\~', so it begins with the escape character instead.
+            if len(item_str)>=1 and item_str[0]==self.INTEGER_PREFIX:
+                item = self.decode_int(item_str[1:])
 
-            # Strings are decoded as-is.
+            # Other items are strings: unescape them back to their original value.
             else:
-                item = str
+                item = self._unescape_string(item_str)
 
             data_items.append(item)
 
         # Return list of data items
         return data_items
+
+    def _escape_string(self, item_str):
+        """Escape the reserved characters in a string item.
+
+        The escape character itself is escaped first, then the separator and the
+        integer-prefix. This lets ``decode_data_items()`` distinguish an escaped
+        separator (``'\\|'``) from a real one, and a string that merely starts with
+        ``'~'`` (escaped to ``'\\~'``) from an actual integer item.
+        """
+        item_str = item_str.replace(self.ESCAPE, self.ESCAPE + self.ESCAPE)
+        item_str = item_str.replace(self.SEPARATOR, self.ESCAPE + self.SEPARATOR)
+        item_str = item_str.replace(self.INTEGER_PREFIX, self.ESCAPE + self.INTEGER_PREFIX)
+        return item_str
+
+    def _unescape_string(self, item_str):
+        """Reverse ``_escape_string()``: a backslash consumes the following character,
+        which is emitted literally."""
+        chars = []
+        i = 0
+        length = len(item_str)
+        while i < length:
+            if item_str[i] == self.ESCAPE and i + 1 < length:
+                chars.append(item_str[i + 1])
+                i += 2
+            else:
+                chars.append(item_str[i])
+                i += 1
+        return ''.join(chars)
+
+    def _split_escaped(self, concatenated_str):
+        """Split on unescaped SEPARATOR characters, keeping escape sequences intact.
+
+        An escape character protects the character that follows it, so an escaped
+        separator (``'\\|'``) does not split the string.
+        """
+        parts = []
+        current = []
+        i = 0
+        length = len(concatenated_str)
+        while i < length:
+            char = concatenated_str[i]
+            if char == self.ESCAPE and i + 1 < length:
+                # Keep the two-character escape sequence together in this part.
+                current.append(char)
+                current.append(concatenated_str[i + 1])
+                i += 2
+            elif char == self.SEPARATOR:
+                parts.append(''.join(current))
+                current = []
+                i += 1
+            else:
+                current.append(char)
+                i += 1
+        parts.append(''.join(current))
+        return parts
 
     def encode_int(self, n):
         """ Encodes an integer into a short Base64 string.

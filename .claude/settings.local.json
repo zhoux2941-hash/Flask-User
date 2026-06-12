@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/test_token_manager.py -q)",
+      "Bash(python -m pytest \"flask_user/tests/test_token_manager.py::test_clean_input_format_is_unchanged\" --tb=long)",
+      "Bash(python -m pytest flask_user/tests/test_misc.py -q --tb=line)",
+      "Bash(python -m pytest flask_user/tests/ -q --tb=line)",
+      "Bash(python -m pytest flask_user/tests/test_token_manager.py -v --tb=short)"
+    ]
+  }
+}
