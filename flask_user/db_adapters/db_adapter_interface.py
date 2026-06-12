@@ -47,12 +47,18 @@ class DbAdapterInterface(object):
     def find_objects(self, ObjectClass, **kwargs):
         """ Retrieve all objects of type ``ObjectClass``,
         matching the specified filters in ``**kwargs`` -- case sensitive.
+
+        | Returns a list of matching objects.
+        | Returns an empty list if no objects match.
         """
         raise NotImplementedError
 
     def find_first_object(self, ObjectClass, **kwargs):
         """ Retrieve the first object of type ``ObjectClass``,
         matching the specified filters in ``**kwargs`` -- case sensitive.
+
+        | Returns the first matching object.
+        | Returns None if no object matches.
         """
         raise NotImplementedError
 
@@ -62,6 +68,9 @@ class DbAdapterInterface(object):
 
         | If USER_IFIND_MODE is 'nocase_collation' this method maps to find_first_object().
         | If USER_IFIND_MODE is 'ifind' this method performs a case insensitive find.
+
+        | Returns the first matching object.
+        | Returns None if no object matches.
         """
         raise NotImplementedError
 

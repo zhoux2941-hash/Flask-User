@@ -254,7 +254,7 @@ class DBManager(object):
 
         # Return True if new_username does not exist,
         # Return False otherwise.
-        return self.find_user_by_username(new_username) == None
+        return self.find_user_by_username(new_username) is None
 
 
     # def delete_role_name(self, role_name):
