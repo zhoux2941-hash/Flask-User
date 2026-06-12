@@ -85,8 +85,9 @@ class EmailManager(object):
         # The reset_password email is sent to a specific user_email.email or user.email
         email = user_email.email if user_email else user.email
 
-        # Generate a reset_password_link
-        token = self.user_manager.generate_token(user.id)
+        # Generate a reset_password_link bound to the specific email object
+        object_id = user_email.id if user_email else user.id
+        token = self.user_manager.generate_token(object_id)
         reset_password_link = url_for('user.reset_password', token=token, _external=True)
 
         # Render email from templates and send it via the configured EmailAdapter

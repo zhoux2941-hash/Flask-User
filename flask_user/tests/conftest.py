@@ -16,7 +16,8 @@ def app(request):
     )
 
     # Create app with test settings
-    init_app(the_app, test_config)
+    with the_app.app_context():
+        init_app(the_app, test_config)
 
     # Establish an application context before running the tests.
     ctx = the_app.app_context()

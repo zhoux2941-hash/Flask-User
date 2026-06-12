@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/test_views.py -v)",
+      "Bash(python -m pytest flask_user/tests/ -v)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py::test_invalid_misc flask_user/tests/test_roles.py::test_decorators flask_user/tests/test_views.py::test_login_view -v --tb=short)",
+      "Bash(git stash:*)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py::test_invalid_misc flask_user/tests/test_roles.py::test_decorators flask_user/tests/test_views.py::test_login_view -v --tb=line)"
+    ]
+  }
+}

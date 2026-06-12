@@ -560,16 +560,19 @@ class UserManager__Views(object):
             self.USER_RESET_PASSWORD_EXPIRATION)
 
         user = None
+        user_email = None
         if data_items:
-            # Get User by user ID
-            user_id = data_items[0]
-            user = self.db_manager.get_user_by_id(user_id)
+            # Retrieve the specific email object the token was bound to at send time
+            user, user_email = self.db_manager.get_user_and_user_email_by_id(data_items[0])
 
-            # Mark email as confirmed
-            user_or_user_email_object = self.db_manager.get_primary_user_email_object(user)
-            user_or_user_email_object.email_confirmed_at = datetime.utcnow()
-            self.db_manager.save_object(user_or_user_email_object)
-            self.db_manager.commit()
+            if user and user_email:
+                # Mark the exact email the reset link was sent to as confirmed
+                user_email.email_confirmed_at = datetime.utcnow()
+                self.db_manager.save_user_and_user_email(user, user_email)
+                self.db_manager.commit()
+            else:
+                user = None
+                user_email = None
 
         if not user:
             flash(_('Your reset password token is invalid.'), 'error')

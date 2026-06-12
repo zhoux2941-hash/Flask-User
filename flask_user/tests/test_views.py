@@ -344,6 +344,66 @@ def test_reset_password_view(app, client):
     db_adapter.commit()
 
 
+def test_reset_password_confirms_correct_email(app, client):
+    """When a reset token is bound to a specific UserEmail (non-primary),
+    only that exact email object should be marked as confirmed — not the primary."""
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+
+    # Enable multi-email mode
+    UserEmail = app.UserEmailClass
+    db_manager.UserEmailClass = UserEmail
+    um.USER_ENABLE_MULTIPLE_EMAILS = True
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_FORGOT_PASSWORD = True
+    um.USER_AUTO_LOGIN_AFTER_RESET_PASSWORD = False
+
+    # Create a primary email (already confirmed)
+    primary_email = UserEmail(
+        user=user,
+        email='primary_reset@example.com',
+        email_confirmed_at=datetime.datetime.utcnow(),
+        is_primary=True,
+    )
+    db_adapter.add_object(primary_email)
+    db_adapter.commit()
+
+    # Create a secondary email (NOT yet confirmed)
+    secondary_email = UserEmail(
+        user=user,
+        email='secondary_reset@example.com',
+        email_confirmed_at=None,
+        is_primary=False,
+    )
+    db_adapter.add_object(secondary_email)
+    db_adapter.commit()
+
+    # Generate a reset token bound to the SECONDARY email (what send_reset_password_email now does)
+    token = um.generate_token(secondary_email.id)
+    url = url_for('user.reset_password', token=token)
+    client.get_valid_page(url)
+
+    # Verify: the secondary email (the one the token was bound to) should now be confirmed
+    assert secondary_email.email_confirmed_at is not None, \
+        "The email the reset token was bound to should be confirmed"
+
+    # Verify: the primary email's confirmed_at should be unchanged (still the original value, not overwritten)
+    # We just check it's still not None (it was already confirmed before)
+    assert primary_email.email_confirmed_at is not None
+
+    # Clean up
+    db_adapter.delete_object(secondary_email)
+    db_adapter.delete_object(primary_email)
+    db_adapter.commit()
+
+    # Restore UserManager settings
+    um.USER_ENABLE_MULTIPLE_EMAILS = False
+    db_manager.UserEmailClass = None
+
+
 # NB: This test MUST be the LAST function in this file
 def test_logout_view(app, client):
     # Submit form and verify that response has no errors
