@@ -312,9 +312,14 @@ def test_reset_password_view(app, client):
     um.USER_ENABLE_USERNAME = False
     um.USER_ENABLE_EMAIL = True
     um.USER_ENABLE_FORGOT_PASSWORD = True
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
 
     old_password_hash = user.password
     token = um.generate_token(user.id)
+
+    # Start from an unconfirmed email so we can observe when it gets confirmed
+    user.email_confirmed_at = None
+    db_adapter.commit()
 
     # GET with invalid token
     url = url_for('user.reset_password', token='INVALID_TOKEN')
@@ -325,11 +330,17 @@ def test_reset_password_view(app, client):
     token = um.generate_token(user.id)
     client.get_valid_page(url)
 
+    # Opening the reset link (GET) must NOT confirm the email by itself
+    assert user.email_confirmed_at is None
+
     # POST with USER_AUTO_LOGIN_AFTER_RESET_PASSWORD=False
     url = url_for('user.reset_password', token=token)
     um.USER_AUTO_LOGIN_AFTER_RESET_PASSWORD = False
     token = um.generate_token(user.id)
     client.post_valid_form(url, new_password='Password9')
+
+    # A successful reset (POST) confirms the email, proving inbox ownership
+    assert user.email_confirmed_at is not None
 
     # POST with USER_AUTO_LOGIN_AFTER_RESET_PASSWORD=True
     um.USER_AUTO_LOGIN_AFTER_RESET_PASSWORD = True

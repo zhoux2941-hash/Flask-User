@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -rni \"reset\" docs/source/*.rst)",
+      "Bash(python -m pytest flask_user/tests/test_views.py::test_reset_password_view -x -q)",
+      "Bash(python -m pytest flask_user/tests/test_misc.py -q)",
+      "Bash(python -c \"import flask, werkzeug; print\\(''''flask'''', flask.__version__\\); print\\(''''werkzeug'''', werkzeug.__version__\\)\")",
+      "Bash(python -m py_compile flask_user/user_manager__views.py flask_user/tests/test_views.py)",
+      "Bash(python _scratch_reset_check.py)",
+      "Bash(grep -vE \"Deprecation warning|WARNING: Flask-User|^$\")"
+    ]
+  }
+}

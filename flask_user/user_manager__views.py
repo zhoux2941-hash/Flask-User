@@ -565,12 +565,6 @@ class UserManager__Views(object):
             user_id = data_items[0]
             user = self.db_manager.get_user_by_id(user_id)
 
-            # Mark email as confirmed
-            user_or_user_email_object = self.db_manager.get_primary_user_email_object(user)
-            user_or_user_email_object.email_confirmed_at = datetime.utcnow()
-            self.db_manager.save_object(user_or_user_email_object)
-            self.db_manager.commit()
-
         if not user:
             flash(_('Your reset password token is invalid.'), 'error')
             return redirect(self._endpoint_url('user.login'))
@@ -584,7 +578,15 @@ class UserManager__Views(object):
             # Change password
             password_hash = self.hash_password(form.new_password.data)
             user.password=password_hash
-            self.db_manager.save_object(user)
+
+            # Confirm the primary email as part of a *successful* password reset.
+            # Completing the reset proves the user controls the inbox the reset
+            # token was sent to. This must not happen on GET (merely opening the
+            # link), since mail clients and security scanners often auto-fetch URLs.
+            user_email = self.db_manager.get_primary_user_email_object(user)
+            user_email.email_confirmed_at = datetime.utcnow()
+
+            self.db_manager.save_user_and_user_email(user, user_email)
             self.db_manager.commit()
 
             # Send 'password_changed' email
