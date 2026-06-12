@@ -16,14 +16,20 @@ def app(request):
     )
 
     # Create app with test settings
-    init_app(the_app, test_config)
-
-    # Establish an application context before running the tests.
+    # Push an app context first so Flask-SQLAlchemy >= 3.x can run
+    # db.drop_all() / db.create_all() during init_app.
     ctx = the_app.app_context()
     ctx.push()
+    init_app(the_app, test_config)
+    ctx.pop()
+
+    # Push a request context so url_for() works outside of actual requests
+    # (Flask >= 2.3 requires a request context for url_for even with SERVER_NAME).
+    req_ctx = the_app.test_request_context()
+    req_ctx.push()
 
     def teardown():
-        ctx.pop()
+        req_ctx.pop()
 
     request.addfinalizer(teardown)
     return the_app

@@ -565,12 +565,6 @@ class UserManager__Views(object):
             user_id = data_items[0]
             user = self.db_manager.get_user_by_id(user_id)
 
-            # Mark email as confirmed
-            user_or_user_email_object = self.db_manager.get_primary_user_email_object(user)
-            user_or_user_email_object.email_confirmed_at = datetime.utcnow()
-            self.db_manager.save_object(user_or_user_email_object)
-            self.db_manager.commit()
-
         if not user:
             flash(_('Your reset password token is invalid.'), 'error')
             return redirect(self._endpoint_url('user.login'))
@@ -586,6 +580,15 @@ class UserManager__Views(object):
             user.password=password_hash
             self.db_manager.save_object(user)
             self.db_manager.commit()
+
+            # Confirm email on successful password reset, if not already confirmed
+            if self.USER_ENABLE_EMAIL and self.USER_ENABLE_CONFIRM_EMAIL:
+                user_or_user_email_object = self.db_manager.get_primary_user_email_object(user)
+                if not user_or_user_email_object.email_confirmed_at:
+                    user_or_user_email_object.email_confirmed_at = datetime.utcnow()
+                    self.db_manager.save_object(user_or_user_email_object)
+                    self.db_manager.commit()
+                    signals.user_confirmed_email.send(current_app._get_current_object(), user=user)
 
             # Send 'password_changed' email
             if self.USER_ENABLE_EMAIL and self.USER_SEND_PASSWORD_CHANGED_EMAIL:

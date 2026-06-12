@@ -312,35 +312,56 @@ def test_reset_password_view(app, client):
     um.USER_ENABLE_USERNAME = False
     um.USER_ENABLE_EMAIL = True
     um.USER_ENABLE_FORGOT_PASSWORD = True
+    um.USER_ENABLE_CONFIRM_EMAIL = True
 
     old_password_hash = user.password
-    token = um.generate_token(user.id)
 
     # GET with invalid token
     url = url_for('user.reset_password', token='INVALID_TOKEN')
     client.get_invalid_page(url, 'Your reset password token is invalid')
 
-    # GET with valid token
-    url = url_for('user.reset_password', token=token)
+    # --- Scenario A: already-confirmed user, GET does not alter email_confirmed_at ---
+    original_confirmed_at = user.email_confirmed_at
+    assert original_confirmed_at is not None  # utils_prepare_user sets it
     token = um.generate_token(user.id)
-    client.get_valid_page(url)
-
-    # POST with USER_AUTO_LOGIN_AFTER_RESET_PASSWORD=False
     url = url_for('user.reset_password', token=token)
+    client.get_valid_page(url)
+    assert user.email_confirmed_at == original_confirmed_at
+
+    # --- Scenario B: already-confirmed user, POST resets password, email_confirmed_at unchanged ---
     um.USER_AUTO_LOGIN_AFTER_RESET_PASSWORD = False
     token = um.generate_token(user.id)
-    client.post_valid_form(url, new_password='Password9')
+    url = url_for('user.reset_password', token=token)
+    client.post_valid_form(url, new_password='Password9', retype_password='Password9')
+    assert user.password != old_password_hash
+    assert user.email_confirmed_at == original_confirmed_at
 
-    # POST with USER_AUTO_LOGIN_AFTER_RESET_PASSWORD=True
-    um.USER_AUTO_LOGIN_AFTER_RESET_PASSWORD = True
-    token = um.generate_token(user.id)
-    client.post_valid_form(url, new_password='Password9')
-
-    # Verify operations
-    assert user.password!=old_password_hash
-
-    # Restore password
+    # Restore password for next scenarios
     user.password = old_password_hash
+    db_adapter.save_object(user)
+    db_adapter.commit()
+
+    # --- Scenario C: unconfirmed user, GET does NOT confirm email ---
+    user.email_confirmed_at = None
+    db_adapter.save_object(user)
+    db_adapter.commit()
+
+    token = um.generate_token(user.id)
+    url = url_for('user.reset_password', token=token)
+    client.get_valid_page(url)
+    assert user.email_confirmed_at is None  # KEY: GET must not confirm email
+
+    # --- Scenario D: unconfirmed user, POST confirms email ---
+    token = um.generate_token(user.id)
+    url = url_for('user.reset_password', token=token)
+    client.post_valid_form(url, new_password='Password9', retype_password='Password9')
+    assert user.password != old_password_hash
+    assert user.email_confirmed_at is not None  # KEY: POST must confirm email
+
+    # Restore
+    user.password = old_password_hash
+    user.email_confirmed_at = original_confirmed_at
+    db_adapter.save_object(user)
     db_adapter.commit()
 
 
