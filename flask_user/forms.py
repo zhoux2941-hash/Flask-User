@@ -19,6 +19,7 @@ from wtforms import BooleanField, HiddenField, PasswordField, SubmitField, Strin
 from wtforms import validators, ValidationError
 
 from .translation_utils import lazy_gettext as _    # map _() to lazy_gettext()
+from .user_manager__settings import USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL
 
 
 # ****************
@@ -146,6 +147,7 @@ class EditUserProfileForm(FlaskForm):
 
 class LoginForm(FlaskForm):
     """Login form."""
+    user = None                  # set to the authenticated User by validate()
     next = HiddenField()         # for login.html
     reg_next = HiddenField()     # for login_or_register.html
 
@@ -166,68 +168,47 @@ class LoginForm(FlaskForm):
     def __init__(self, *args, **kwargs):
         super(LoginForm, self).__init__(*args, **kwargs)
         user_manager =  current_app.user_manager
-        if user_manager.USER_ENABLE_USERNAME and user_manager.USER_ENABLE_EMAIL:
+        if user_manager.get_login_identifier_mode() == USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL:
             # Renamed 'Username' label to 'Username or Email'
             self.username.label.text = _('Username or Email')
 
     def validate(self):
-        # Remove fields depending on configuration
+        # Remove the unused identifier field depending on the login identifier mode
         user_manager =  current_app.user_manager
-        if user_manager.USER_ENABLE_USERNAME:
-            delattr(self, 'email')
-        else:
-            delattr(self, 'username')
+        field_name = user_manager.get_login_identifier_field_name()
+        unused_field_name = 'email' if field_name == 'username' else 'username'
+        if hasattr(self, unused_field_name):
+            delattr(self, unused_field_name)
 
         # Validate field-validators
         if not super(LoginForm, self).validate():
             return False
 
-        # Find user by username and/or email
-        user = None
-        user_email = None
-        if user_manager.USER_ENABLE_USERNAME:
-            # Find user by username
-            user = user_manager.db_manager.find_user_by_username(self.username.data)
-
-            # Find user by email address (username field)
-            if not user and user_manager.USER_ENABLE_EMAIL:
-                user, user_email = user_manager.db_manager.get_user_and_user_email_by_email(self.username.data)
-
-        else:
-            # Find user by email address (email field)
-            user, user_email = user_manager.db_manager.get_user_and_user_email_by_email(self.email.data)
+        # Find the user by the login identifier -- single source of truth shared with login_view()
+        identifier_field = getattr(self, field_name)
+        self.user = user_manager.find_user_by_login_identifier(identifier_field.data)
 
         # Handle successful authentication
-        if user and user_manager.verify_password(self.password.data, user.password):
+        if self.user and user_manager.verify_password(self.password.data, self.user.password):
             return True                         # Successful authentication
 
         # Handle unsuccessful authentication
-        # Email, Username or Email/Username depending on settings
-        if user_manager.USER_ENABLE_USERNAME and user_manager.USER_ENABLE_EMAIL:
-            username_or_email_field = self.username
-            username_or_email_text = (_('Username/Email'))
-            show_does_not_exist = user_manager.USER_SHOW_EMAIL_DOES_NOT_EXIST or user_manager.USER_SHOW_USERNAME_DOES_NOT_EXIST
-        elif user_manager.USER_ENABLE_USERNAME:
-            username_or_email_field = self.username
-            username_or_email_text = (_('Username'))
-            show_does_not_exist = user_manager.USER_SHOW_USERNAME_DOES_NOT_EXIST
-        else:
-            username_or_email_field = self.email
-            username_or_email_text = (_('Email'))
-            show_does_not_exist = user_manager.USER_SHOW_EMAIL_DOES_NOT_EXIST
+        # Identifier label and 'does not exist' behavior depend on the login identifier mode
+        username_or_email_text = user_manager.get_login_identifier_text()
+        show_does_not_exist = user_manager.show_login_identifier_does_not_exist()
 
         # Show 'username/email does not exist' or 'incorrect password' error message
         if show_does_not_exist:
-            if not user:
+            if not self.user:
                 message = _('%(username_or_email)s does not exist', username_or_email=username_or_email_text)
-                username_or_email_field.errors.append(message)
+                identifier_field.errors.append(message)
             else:
                 self.password.errors.append(_('Incorrect Password'))
 
         # Always show 'incorrect username/email or password' error message for additional security
         else:
             message = _('Incorrect %(username_or_email)s and/or Password', username_or_email=username_or_email_text)
-            username_or_email_field.errors.append(message)
+            identifier_field.errors.append(message)
             self.password.errors.append(message)
 
         return False                                # Unsuccessful authentication

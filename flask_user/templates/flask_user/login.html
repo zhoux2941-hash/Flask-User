@@ -8,7 +8,7 @@
     {{ form.hidden_tag() }}
 
     {# Username or Email field #}
-    {% set field = form.username if user_manager.USER_ENABLE_USERNAME else form.email %}
+    {% set field = form[user_manager.get_login_identifier_field_name()] %}
     <div class="form-group {% if field.errors %}has-error{% endif %}">
         {# Label on left, "New here? Register." on right #}
         <div class="row">

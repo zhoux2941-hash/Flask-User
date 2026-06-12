@@ -4,6 +4,12 @@
 # Author: Ling Thio <ling.thio@gmail.com>
 # Copyright (c) 2013 Ling Thio
 
+# Valid values for the USER_LOGIN_IDENTIFIER_MODE setting.
+USER_LOGIN_IDENTIFIER_MODE_USERNAME_ONLY = 'username_only'
+USER_LOGIN_IDENTIFIER_MODE_EMAIL_ONLY = 'email_only'
+USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL = 'username_or_email'
+
+
 # This class mixes into the UserManager class.
 # Mixins allow for maintaining code and docs across several files.
 class UserManager__Settings(object):
@@ -25,6 +31,19 @@ class UserManager__Settings(object):
 
     #: | Allow users to login and register with a username
     USER_ENABLE_USERNAME = True
+
+    #: | Controls which identifier the login form accepts.
+    #: | Valid values are:
+    #: | - ``'username_only'``: login with a username only.
+    #: | - ``'email_only'``: login with an email address only.
+    #: | - ``'username_or_email'``: login with either a username or an email address.
+    #: | - ``None`` (default): auto-derive the mode from USER_ENABLE_USERNAME and
+    #: |     USER_ENABLE_EMAIL (both -> 'username_or_email', username only ->
+    #: |     'username_only', otherwise -> 'email_only').
+    #: |
+    #: | An explicit value must be consistent with USER_ENABLE_USERNAME / USER_ENABLE_EMAIL
+    #: | (e.g. 'email_only' requires USER_ENABLE_EMAIL=True) or a ConfigError is raised.
+    USER_LOGIN_IDENTIFIER_MODE = None
 
     #: | Allow users to change their username.
     #: | Depends on USER_ENABLE_USERNAME=True.

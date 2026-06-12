@@ -94,8 +94,7 @@ def test_invalid_login(app, client):
 
     # Incorrect usernames
     # -------------------
-    um.USER_ENABLE_USERNAME = True
-    um.USER_ENABLE_EMAIL = False
+    um.USER_LOGIN_IDENTIFIER_MODE = 'username_only'
 
     # Test empty username
     client.post_invalid_form(url, 'Username is required',
@@ -112,8 +111,7 @@ def test_invalid_login(app, client):
 
     # Incorrect emails
     # ----------------
-    um.USER_ENABLE_USERNAME = False
-    um.USER_ENABLE_EMAIL = True
+    um.USER_LOGIN_IDENTIFIER_MODE = 'email_only'
 
     # Test empty email
     client.post_invalid_form(url, 'Email is required',
@@ -130,8 +128,7 @@ def test_invalid_login(app, client):
 
     # Incorrect passwords
     # -------------------
-    um.USER_ENABLE_USERNAME = True
-    um.USER_ENABLE_EMAIL = True
+    um.USER_LOGIN_IDENTIFIER_MODE = 'username_or_email'
 
     # Test empty password
     client.post_invalid_form(url, 'Password is required',
@@ -148,6 +145,9 @@ def test_invalid_login(app, client):
             username=username, password='XPassword1')
     um.USER_SHOW_EMAIL_DOES_NOT_EXIST = False
     um.USER_SHOW_USERNAME_DOES_NOT_EXIST = False
+
+    # Reset login identifier mode so later tests derive it from the ENABLE flags
+    um.USER_LOGIN_IDENTIFIER_MODE = None
 
 
 def test_invalid_misc(app, client):

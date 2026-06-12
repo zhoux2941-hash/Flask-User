@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest \"flask_user/tests/test_invalid_forms.py::test_invalid_login\" \"flask_user/tests/test_views.py::test_login_identifier_modes\" \"flask_user/tests/test_misc.py::test_login_identifier_mode_config_errors\" -q)",
+      "Bash(python -m pytest flask_user/tests/ -q)",
+      "Bash(python _verify_login_identifier.py)"
+    ]
+  }
+}

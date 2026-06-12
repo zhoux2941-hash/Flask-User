@@ -18,6 +18,11 @@ from .password_manager import PasswordManager
 from .token_manager import TokenManager
 from .translation_utils import lazy_gettext as _  # map _() to lazy_gettext()
 from .user_manager__settings import UserManager__Settings
+from .user_manager__settings import (
+    USER_LOGIN_IDENTIFIER_MODE_USERNAME_ONLY,
+    USER_LOGIN_IDENTIFIER_MODE_EMAIL_ONLY,
+    USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL,
+)
 from .user_manager__utils import UserManager__Utils
 from .user_manager__views import UserManager__Views
 
@@ -277,6 +282,69 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
     # def username_is_valid(username):
     #     return USERNAME_REGEX.match(username) is not None
 
+    # ***** Login identifier contract *****
+
+    # These methods are the single source of truth for how the login form
+    # interprets its identifier field. The default LoginForm and login_view both
+    # call them, so overriding any of them keeps the form, view, templates and
+    # error messages consistent with one another.
+
+    def get_login_identifier_mode(self):
+        """Return the effective login identifier mode.
+
+        Returns ``USER_LOGIN_IDENTIFIER_MODE`` when set, otherwise derives it from
+        ``USER_ENABLE_USERNAME`` and ``USER_ENABLE_EMAIL`` for backwards compatibility.
+        """
+        if self.USER_LOGIN_IDENTIFIER_MODE:
+            return self.USER_LOGIN_IDENTIFIER_MODE
+        if self.USER_ENABLE_USERNAME and self.USER_ENABLE_EMAIL:
+            return USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL
+        elif self.USER_ENABLE_USERNAME:
+            return USER_LOGIN_IDENTIFIER_MODE_USERNAME_ONLY
+        else:
+            return USER_LOGIN_IDENTIFIER_MODE_EMAIL_ONLY
+
+    def get_login_identifier_field_name(self):
+        """Return the LoginForm field name used as the login identifier ('username' or 'email')."""
+        if self.get_login_identifier_mode() == USER_LOGIN_IDENTIFIER_MODE_EMAIL_ONLY:
+            return 'email'
+        return 'username'
+
+    def find_user_by_login_identifier(self, identifier):
+        """Find a User by login identifier, honoring the login identifier mode.
+
+        Override this method to customize how the login form looks up users.
+        """
+        mode = self.get_login_identifier_mode()
+        user = None
+        if mode in (USER_LOGIN_IDENTIFIER_MODE_USERNAME_ONLY,
+                    USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL):
+            user = self.db_manager.find_user_by_username(identifier)
+        if user is None and mode in (USER_LOGIN_IDENTIFIER_MODE_EMAIL_ONLY,
+                                     USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL):
+            user, user_email = self.db_manager.get_user_and_user_email_by_email(identifier)
+        return user
+
+    def get_login_identifier_text(self):
+        """Return the translatable identifier label used in login error messages."""
+        mode = self.get_login_identifier_mode()
+        if mode == USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL:
+            return _('Username/Email')
+        elif mode == USER_LOGIN_IDENTIFIER_MODE_USERNAME_ONLY:
+            return _('Username')
+        else:
+            return _('Email')
+
+    def show_login_identifier_does_not_exist(self):
+        """Return True if login errors should reveal that the identifier does not exist."""
+        mode = self.get_login_identifier_mode()
+        if mode == USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL:
+            return self.USER_SHOW_EMAIL_DOES_NOT_EXIST or self.USER_SHOW_USERNAME_DOES_NOT_EXIST
+        elif mode == USER_LOGIN_IDENTIFIER_MODE_USERNAME_ONLY:
+            return self.USER_SHOW_USERNAME_DOES_NOT_EXIST
+        else:
+            return self.USER_SHOW_EMAIL_DOES_NOT_EXIST
+
     # ***** Private methods *****
 
     def _check_settings(self, app):
@@ -343,6 +411,35 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
             raise ConfigError(
                 'USER_EMAIL_SENDER_EMAIL is missing while USER_ENABLE_EMAIL is True.'\
                 ' specify USER_EMAIL_SENDER_EMAIL (and USER_EMAIL_SENDER_NAME) or set USER_ENABLE_EMAIL to False.')
+
+        # Check USER_LOGIN_IDENTIFIER_MODE
+        # --------------------------------
+        # An explicit mode must be valid and consistent with the enabled identifier features.
+        if self.USER_LOGIN_IDENTIFIER_MODE is not None:
+            valid_modes = (
+                USER_LOGIN_IDENTIFIER_MODE_USERNAME_ONLY,
+                USER_LOGIN_IDENTIFIER_MODE_EMAIL_ONLY,
+                USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL,
+            )
+            if self.USER_LOGIN_IDENTIFIER_MODE not in valid_modes:
+                raise ConfigError(
+                    "USER_LOGIN_IDENTIFIER_MODE='%s' is invalid."
+                    " Valid values are 'username_only', 'email_only', 'username_or_email' or None."
+                    % (self.USER_LOGIN_IDENTIFIER_MODE,))
+            if self.USER_LOGIN_IDENTIFIER_MODE in (
+                    USER_LOGIN_IDENTIFIER_MODE_USERNAME_ONLY,
+                    USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL) \
+                    and not self.USER_ENABLE_USERNAME:
+                raise ConfigError(
+                    "USER_LOGIN_IDENTIFIER_MODE='%s' requires USER_ENABLE_USERNAME=True."
+                    % (self.USER_LOGIN_IDENTIFIER_MODE,))
+            if self.USER_LOGIN_IDENTIFIER_MODE in (
+                    USER_LOGIN_IDENTIFIER_MODE_EMAIL_ONLY,
+                    USER_LOGIN_IDENTIFIER_MODE_USERNAME_OR_EMAIL) \
+                    and not self.USER_ENABLE_EMAIL:
+                raise ConfigError(
+                    "USER_LOGIN_IDENTIFIER_MODE='%s' requires USER_ENABLE_EMAIL=True."
+                    % (self.USER_LOGIN_IDENTIFIER_MODE,))
 
         # Disable settings that rely on a feature setting that's not enabled
         # ------------------------------------------------------------------

@@ -22,6 +22,10 @@ For all of the above we finally had to break compatibility with **v0.6 (stable)*
 For non-customized Flask-User apps, the porting is relatively straightforward.
 See the 'Porting from v0.6 to v1.0+' section in our docs.
 
+* v1.0.2.4:
+    * Added ``USER_LOGIN_IDENTIFIER_MODE`` to explicitly choose whether the login form
+      accepts a username, an email address, or either, and routed the login form and view
+      through a single ``find_user_by_login_identifier()`` contract.
 * v1.0.2.3:
     * Display "flash" message when change password fails
       (see `#239 <https://github.com/lingthio/Flask-User/issues/239>`_).

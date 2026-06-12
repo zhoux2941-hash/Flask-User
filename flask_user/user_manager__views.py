@@ -381,19 +381,10 @@ class UserManager__Views(object):
 
         # Process valid POST
         if request.method == 'POST' and login_form.validate():
-            # Retrieve User
-            user = None
-            user_email = None
-            if self.USER_ENABLE_USERNAME:
-                # Find user record by username
-                user = self.db_manager.find_user_by_username(login_form.username.data)
-
-                # Find user record by email (with form.username)
-                if not user and self.USER_ENABLE_EMAIL:
-                    user, user_email = self.db_manager.get_user_and_user_email_by_email(login_form.username.data)
-            else:
-                # Find user by email (with form.email)
-                user, user_email = self.db_manager.get_user_and_user_email_by_email(login_form.email.data)
+            # Retrieve the User via the same login-identifier contract used by LoginForm,
+            # so the form and the view can never disagree about how to find the user.
+            identifier_field_name = self.get_login_identifier_field_name()
+            user = self.find_user_by_login_identifier(getattr(login_form, identifier_field_name).data)
 
             if user:
                 # Log user in

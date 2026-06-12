@@ -50,6 +50,34 @@ def test_login_view(app, client):
     um.USER_ENABLE_EMAIL = True
     client.post_valid_form(url, email=user.email, password='Password1')
 
+def test_login_identifier_modes(app, client):
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    url = url_for('user.login')
+
+    # 'username_only': authenticate through the username field
+    um.USER_LOGIN_IDENTIFIER_MODE = 'username_only'
+    client.post_valid_form(url, username=user.username, password='Password1')
+    client.post_valid_form(url_for('user.logout'))
+
+    # 'email_only': authenticate through the email field
+    um.USER_LOGIN_IDENTIFIER_MODE = 'email_only'
+    client.post_valid_form(url, email=user.email, password='Password1')
+    client.post_valid_form(url_for('user.logout'))
+
+    # 'username_or_email': authenticate with a username through the username field
+    um.USER_LOGIN_IDENTIFIER_MODE = 'username_or_email'
+    client.post_valid_form(url, username=user.username, password='Password1')
+    client.post_valid_form(url_for('user.logout'))
+
+    # 'username_or_email': authenticate with an email through the same field
+    client.post_valid_form(url, username=user.email, password='Password1')
+    client.post_valid_form(url_for('user.logout'))
+
+    # Reset login identifier mode so later tests derive it from the ENABLE flags
+    um.USER_LOGIN_IDENTIFIER_MODE = None
+
 def test_change_password_view(app, client):
     user = utils_prepare_user(app)
 

@@ -187,6 +187,50 @@ Flask user ships with default username and password form field validators that c
 
 --------
 
+.. _CustomizingLoginIdentifier:
+
+Customizing the login identifier
+--------------------------------
+
+The login form decides whether it accepts a username, an email address, or
+either, based on the ``USER_LOGIN_IDENTIFIER_MODE`` setting
+(``'username_only'``, ``'email_only'`` or ``'username_or_email'``). When set to
+``None`` (the default) the mode is derived from ``USER_ENABLE_USERNAME`` and
+``USER_ENABLE_EMAIL``.
+
+``LoginForm``, the ``login_view()`` method and the login templates all route
+through a single set of ``UserManager`` methods, so the form and the view can
+never disagree about how a user is identified:
+
+- ``get_login_identifier_mode()``
+- ``get_login_identifier_field_name()`` -- returns ``'username'`` or ``'email'``
+- ``find_user_by_login_identifier(identifier)``
+
+To change how users are looked up at login, override
+``find_user_by_login_identifier()`` -- both the form and the view use it
+automatically::
+
+    # Customize Flask-User
+    class CustomUserManager(UserManager):
+
+        # Also accept a phone number at login
+        def find_user_by_login_identifier(self, identifier):
+            user = super(CustomUserManager, self).find_user_by_login_identifier(identifier)
+            if user is None:
+                user = self.db_manager.find_user_by_username(identifier)
+            return user
+
+    # Setup Flask-User
+    user_manager = CustomUserManager(app, db, User)
+
+.. note::
+
+    A custom ``LoginForm`` should keep the identifier field named by
+    ``get_login_identifier_field_name()`` (``'username'`` or ``'email'``). The
+    default ``validate()`` stores the authenticated user on ``form.user``.
+
+--------
+
 .. _CustomizingFormViews:
 
 Customizing Form Views
