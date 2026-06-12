@@ -41,20 +41,30 @@ class UserMixin(FlaskLoginUserMixin):
         user_manager = current_app.user_manager
         data_items = user_manager.verify_token(token, expiration_in_seconds)
 
-        # Verify password_ends_with
-        token_is_valid = False
-        if data_items:
+        # An invalid, tampered or expired token decrypts to nothing.
+        # Treat it as 'no user' (logged-out) rather than as an error.
+        if not data_items:
+            return None
 
-            # Load user by User ID
-            user_id = data_items[0]
-            password_ends_with = data_items[1]
-            user = user_manager.db_manager.get_user_by_id(user_id)
-            user_password = '' if user_manager.USER_ENABLE_AUTH0 else user.password[-8:]
+        # Load the user referenced by the token's User ID
+        user_id = data_items[0]
+        password_ends_with = data_items[1]
+        user = user_manager.db_manager.get_user_by_id(user_id)
 
-            # Make sure that last 8 characters of user password matches
-            token_is_valid = user and user_password==password_ends_with
+        # The user may no longer exist -- e.g. the account was deleted or the
+        # database was cleared while a remember-me cookie was still stored in
+        # the browser. Treat a missing user as 'logged-out' instead of letting
+        # the password-suffix check below crash on user.password[-8:].
+        if not user:
+            return None
 
-        return user if token_is_valid else None
+        # Make sure the last 8 characters of the user's password still match the
+        # token. This invalidates tokens after a password change.
+        user_password = '' if user_manager.USER_ENABLE_AUTH0 else user.password[-8:]
+        if user_password != password_ends_with:
+            return None
+
+        return user
 
     def has_roles(self, *requirements):
         """ Return True if the user has all of the specified roles. Return False otherwise.

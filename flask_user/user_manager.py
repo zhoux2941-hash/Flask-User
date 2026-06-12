@@ -124,9 +124,14 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
         self.login_manager = LoginManager(app)
         self.login_manager.login_view = 'user.login'
 
-        # Flask-Login calls this function to retrieve a User record by token.
+        # Flask-Login calls this function to restore a logged-in User from the
+        # session or a remember-me cookie.
         @self.login_manager.user_loader
         def load_user_by_user_token(user_token):
+            # get_user_by_token() returns None for an invalid/expired token or a
+            # user that no longer exists (e.g. account deleted or DB cleared).
+            # Returning None tells Flask-Login the request is anonymous, so a
+            # stale remember-me cookie logs the user out instead of erroring.
             user = self.db_manager.UserClass.get_user_by_token(user_token)
             return user
 

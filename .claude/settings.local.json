@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/test_user_mixin.py -q)",
+      "Bash(python -m pip install pytz -q)",
+      "Bash(python -c \"import flask, cryptography; from cryptography.fernet import Fernet; print\\(''flask'', flask.__version__\\); print\\(''cryptography OK''\\)\")",
+      "Bash(python -:*)"
+    ]
+  }
+}
