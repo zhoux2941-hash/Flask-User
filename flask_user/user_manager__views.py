@@ -14,6 +14,7 @@ from flask import current_app, flash, redirect, render_template, request, url_fo
 from flask_login import current_user, login_user, logout_user
 
 from .decorators import login_required
+from .db_adapters.sql_db_adapter import SQLDbAdapter
 from . import signals
 from .translation_utils import gettext as _    # map _() to gettext()
 
@@ -482,23 +483,67 @@ class UserManager__Views(object):
                     request_email_confirmation = False
 
             self.db_manager.save_user_and_user_email(user, user_email)
-            self.db_manager.commit()
 
-            # Send 'registered' email and delete new User object if send fails
+            # ---- Registration transaction ---------------------------------
+            #
+            # Save order:
+            #   1. User           (add_user  -> add_object, staged in session
+            #                       or persisted immediately)
+            #   2. UserEmail      (add_user_email -> add_object, same caveat;
+            #                       only created when UserEmailClass is set;
+            #                       otherwise user_email *is* user)
+            #   3. save_user_and_user_email (save_object calls -- no-op for
+            #                       SQLAlchemy, second persist for object ODMs)
+            #   4. _send_registered_email  (may fail -- see cleanup below)
+            #   5. commit()       (finalise for SQLAlchemy; no-op for ODMs)
+            #
+            # Failure cleanup strategy:
+            #   * Session-based adapters (SQLAlchemy):
+            #       commit() is deferred until AFTER the email is sent.  All
+            #       adds live in the uncommitted session, so rollback()
+            #       discards them atomically -- no orphan rows, no dangling
+            #       FK references, unique constraints freed.
+            #   * Object-based adapters (MongoDB / PynamoDB / DynamoDB):
+            #       add_object() persists immediately and commit() is a
+            #       no-op, so there is no transaction to roll back.  We
+            #       delete each object explicitly in reverse creation order
+            #       (UserEmail first, so the FK to User is removed before
+            #       User itself is deleted).  When UserEmailClass is None
+            #       user_email *is* user (same Python object), so only one
+            #       delete is needed.
+
             if self.USER_SEND_REGISTERED_EMAIL:
                 try:
-                    # Send 'confirm email' or 'registered' email
                     self._send_registered_email(user, user_email, request_email_confirmation)
-                except Exception as e:
-                    # delete new User object if send  fails
-                    self.db_manager.delete_object(user)
-                    self.db_manager.commit()
+                except Exception:
+                    if isinstance(self.db_manager.db_adapter, SQLDbAdapter):
+                        # Undo every uncommitted change in the session: User,
+                        # UserEmail, any role rows that were flushed -- all gone.
+                        self.db_manager.rollback()
+                    else:
+                        # Object adapters: manually remove persisted records in
+                        # reverse order to respect FK constraints.
+                        if user_email is not user:
+                            self.db_manager.delete_object(user_email)
+                        self.db_manager.delete_object(user)
                     raise
 
-            # Send user_registered signal
+            # Email sent (or skipped) -- finalise the registration.
+            self.db_manager.commit()
+
+            # Send user_registered signal (invitation still alive so receivers
+            # can inspect it before we consume it).
             signals.user_registered.send(current_app._get_current_object(),
                                          user=user,
                                          user_invitation=user_invitation)
+
+            # Consume the invitation after fully successful registration so it
+            # cannot be reused.  If this delete itself fails the registration
+            # is already persisted, and the token's natural expiration
+            # (USER_INVITE_EXPIRATION) acts as the safety net.
+            if user_invitation:
+                self.db_manager.delete_object(user_invitation)
+                self.db_manager.commit()
 
             # Redirect if USER_ENABLE_CONFIRM_EMAIL is set
             if self.USER_ENABLE_CONFIRM_EMAIL and request_email_confirmation:

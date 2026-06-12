@@ -1,8 +1,10 @@
 import datetime
+from unittest.mock import patch
 
 from flask import url_for
 
 from .utils import utils_prepare_user
+from .tst_app import UserEmail
 
 # NB: This test MUST be the FIRST function in this file
 def test_login_view(app, client):
@@ -349,3 +351,246 @@ def test_logout_view(app, client):
     # Submit form and verify that response has no errors
     url = url_for('user.logout')
     client.post_valid_form(url)
+
+
+# ---------------------------------------------------------------------------
+# Registration rollback tests
+# ---------------------------------------------------------------------------
+#
+# These tests verify the registration transaction is correctly cleaned up
+# across both session-based (SQLAlchemy) and object-based adapter semantics.
+#
+# Save order in register_view:
+#   1. User           (add_user -> add_object)
+#   2. UserEmail      (add_user_email -> add_object, when UserEmailClass set)
+#   3. save + commit  (persists both)
+#   4. _send_registered_email  (may fail)
+#   5. Consume invitation     (delete UserInvitation)
+#
+# Failure cleanup strategy:
+#   * Session-based (SQLAlchemy): rollback() discards everything atomically.
+#   * Object-based (MongoDB / PynamoDB / DynamoDB): rollback() is a no-op;
+#     user_email (if separate) and user are deleted explicitly in reverse
+#     order to respect FK constraints.
+
+
+def test_register_email_failure_full_rollback(app, client):
+    """When email send fails, User, UserEmail and invitation must all be
+    cleaned up so the email's unique slot is freed and the invitation can
+    be reused."""
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    User = db_manager.UserClass
+    UserInvitation = db_manager.UserInvitationClass
+
+    # -- arrange -----------------------------------------------------------
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_SEND_REGISTERED_EMAIL = True
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_ENABLE_CONFIRM_EMAIL = True
+
+    inviter = utils_prepare_user(app)
+
+    invitation = UserInvitation(
+        email='rollback_test@example.com',
+        invited_by_user_id=inviter.id,
+    )
+    db_adapter.add_object(invitation)
+    db_adapter.commit()
+
+    token = um.token_manager.generate_token(invitation.id)
+    url = url_for('user.register', token=token)
+
+    # -- act: simulate email send failure ----------------------------------
+    with patch.object(um, '_send_registered_email',
+                      side_effect=Exception('SMTP failure')):
+        try:
+            client.client.post(url, data={
+                'email': 'rollback_test@example.com',
+                'password': 'Password1',
+            }, follow_redirects=True)
+        except Exception:
+            pass    # exception propagation expected under TESTING=True
+
+    # -- assert: nothing survived the rollback -----------------------------
+
+    # User must not exist (unique email slot freed)
+    assert db_adapter.ifind_first_object(
+        User, email='rollback_test@example.com') is None
+
+    # Invitation must still be present (was NOT consumed -- rollback undid
+    # the commit, and consumption only runs on the success path)
+    assert db_adapter.find_first_object(
+        UserInvitation, email='rollback_test@example.com') is not None
+
+    # -- retry with same email must succeed --------------------------------
+    um.USER_SEND_REGISTERED_EMAIL = False     # skip email on retry
+    um.USER_REQUIRE_INVITATION = False
+    um.USER_ENABLE_CONFIRM_EMAIL = False
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = False
+
+    retry_url = url_for('user.register')
+    response = client.client.post(retry_url, data={
+        'email': 'rollback_test@example.com',
+        'password': 'Password1',
+    }, follow_redirects=True)
+    assert response.status_code == 200
+    # No form errors (unique constraint would surface as a validation error)
+    has_errors = (
+        response.data.find(b'has-error') >= 0
+        or response.data.find(b'alert-danger') >= 0
+    )
+    assert not has_errors, (
+        "Re-registration with same email after rollback should succeed")
+
+    # Verify the user actually landed in the database
+    new_user = db_adapter.ifind_first_object(
+        User, email='rollback_test@example.com')
+    assert new_user is not None, (
+        "User should exist in DB after successful retry")
+
+    # -- cleanup -----------------------------------------------------------
+    # Delete the user created by the retry so later tests start clean.
+    db_adapter.delete_object(new_user)
+    db_adapter.commit()
+    # The invitation from the arrange step was not consumed (rollback) and
+    # is still in the DB; clean it up too.
+    leftover_invitation = db_adapter.find_first_object(
+        UserInvitation, email='rollback_test@example.com')
+    if leftover_invitation:
+        db_adapter.delete_object(leftover_invitation)
+        db_adapter.commit()
+
+
+def test_register_invitation_consumed_on_success(app, client):
+    """After fully successful registration the UserInvitation must be
+    deleted so the same token cannot be used twice."""
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    User = db_manager.UserClass
+    UserInvitation = db_manager.UserInvitationClass
+
+    # -- arrange -----------------------------------------------------------
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_SEND_REGISTERED_EMAIL = False      # skip email to avoid mocking
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_ENABLE_CONFIRM_EMAIL = True
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = False
+
+    inviter = utils_prepare_user(app)
+
+    invitation = UserInvitation(
+        email='consumed_test@example.com',
+        invited_by_user_id=inviter.id,
+    )
+    db_adapter.add_object(invitation)
+    db_adapter.commit()
+
+    token = um.token_manager.generate_token(invitation.id)
+    url = url_for('user.register', token=token)
+
+    # -- act ---------------------------------------------------------------
+    response = client.client.post(url, data={
+        'email': 'consumed_test@example.com',
+        'password': 'Password1',
+    }, follow_redirects=True)
+    assert response.status_code == 200
+
+    # -- assert ------------------------------------------------------------
+
+    # User was created
+    new_user = db_adapter.ifind_first_object(
+        User, email='consumed_test@example.com')
+    assert new_user is not None, "User should be created on success"
+
+    # Invitation was consumed (deleted)
+    remaining = db_adapter.find_first_object(
+        UserInvitation, email='consumed_test@example.com')
+    assert remaining is None, (
+        "Invitation must be deleted after successful registration")
+
+    # -- cleanup -----------------------------------------------------------
+    db_adapter.delete_object(new_user)
+    db_adapter.commit()
+
+
+def test_register_email_failure_rollback_with_separate_user_email(
+        app, client):
+    """With UserEmailClass set (separate UserEmail table), both the User
+    row AND the UserEmail row must be cleaned up when email send fails.
+    Leaving the UserEmail behind would hold the email's unique constraint
+    and block re-registration."""
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    User = db_manager.UserClass
+    UserInvitation = db_manager.UserInvitationClass
+
+    # -- enable the separate UserEmail model for this test -----------------
+    old_user_email_class = db_manager.UserEmailClass
+    db_manager.UserEmailClass = UserEmail
+
+    try:
+        # -- arrange -------------------------------------------------------
+        um.USER_ENABLE_USERNAME = False
+        um.USER_ENABLE_EMAIL = True
+        um.USER_ENABLE_INVITE_USER = True
+        um.USER_SEND_REGISTERED_EMAIL = True
+        um.USER_REQUIRE_RETYPE_PASSWORD = False
+        um.USER_REQUIRE_INVITATION = True
+        um.USER_ENABLE_CONFIRM_EMAIL = True
+
+        inviter = utils_prepare_user(app)
+
+        invitation = UserInvitation(
+            email='useremail_rollback@example.com',
+            invited_by_user_id=inviter.id,
+        )
+        db_adapter.add_object(invitation)
+        db_adapter.commit()
+
+        token = um.token_manager.generate_token(invitation.id)
+        url = url_for('user.register', token=token)
+
+        # -- act -----------------------------------------------------------
+        with patch.object(um, '_send_registered_email',
+                          side_effect=Exception('SMTP failure')):
+            try:
+                client.client.post(url, data={
+                    'email': 'useremail_rollback@example.com',
+                    'password': 'Password1',
+                }, follow_redirects=True)
+            except Exception:
+                pass
+
+        # -- assert: User cleaned up ---------------------------------------
+        assert db_adapter.ifind_first_object(
+            User, email='useremail_rollback@example.com') is None, (
+            "User must be rolled back after email send failure")
+
+        # -- assert: UserEmail cleaned up (the critical fix) ---------------
+        assert db_adapter.find_first_object(
+            UserEmail, email='useremail_rollback@example.com') is None, (
+            "UserEmail must be rolled back after email send failure "
+            "(was previously orphaned)")
+
+        # -- assert: invitation NOT consumed --------------------------------
+        assert db_adapter.find_first_object(
+            UserInvitation,
+            email='useremail_rollback@example.com') is not None, (
+            "Invitation must survive a rolled-back registration so it "
+            "can be reused")
+
+    finally:
+        db_manager.UserEmailClass = old_user_email_class

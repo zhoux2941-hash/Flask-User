@@ -126,6 +126,15 @@ class DynamoDbAdapter(DbAdapterInterface):
         #self.db.engine.sync()
         # self.db.session.commit()
 
+    def rollback(self):
+        """Rollback the current transaction.
+
+        | Object-based ODMs have no transaction boundary; each add_object()
+          persists immediately, so rollback is a no-op. Cleanup must be done
+          by explicitly calling delete_object() on each persisted object.
+        """
+        pass
+
 
     # Database management methods
     # ---------------------------

@@ -159,6 +159,14 @@ class SQLDbAdapter(DbAdapterInterface):
         """
         self.db.session.commit()
 
+    def rollback(self):
+        """Rollback the current transaction, discarding all uncommitted changes.
+
+        | For SQLAlchemy: calls ``db.session.rollback()`` to undo all staged
+          additions, deletions and modifications since the last commit.
+        """
+        self.db.session.rollback()
+
 
     # Database management methods
     # ---------------------------

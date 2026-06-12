@@ -73,6 +73,14 @@ class DbAdapterInterface(object):
         """
         raise NotImplementedError
 
+    def rollback(self):
+        """Rollback the current transaction.
+
+        | Session-based ODMs would call something like ``db.session.rollback()``.
+        | Object-based ODMs would do nothing (changes were persisted immediately).
+        """
+        raise NotImplementedError
+
     def save_object(self, object):
         """ Save object to database.
 

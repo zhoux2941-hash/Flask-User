@@ -129,6 +129,17 @@ class DBManager(object):
         """Commit session-based objects to the database."""
         self.db_adapter.commit()
 
+    def rollback(self):
+        """Rollback the current transaction, discarding all uncommitted changes.
+
+        | For session-based adapters (SQLAlchemy): undoes all staged additions,
+          deletions, and modifications since the last commit.
+        | For object-based adapters (MongoDB, PynamoDB, DynamoDB): no-op, since
+          each add_object()/save_object() persists immediately. Cleanup must be
+          done by explicitly calling delete_object() on each persisted object.
+        """
+        self.db_adapter.rollback()
+
     def delete_object(self, object):
         """Delete and object."""
         self.db_adapter.delete_object(object)
