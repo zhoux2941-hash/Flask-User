@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"from flask_user import confirmed_email_required; print\\(''''export OK:'''', confirmed_email_required\\)\")",
+      "Bash(python -m pytest flask_user/tests/test_views.py::test_grace_login_without_confirmed_email -q)",
+      "Bash(python -m pytest flask_user/tests/test_views.py -q)",
+      "Bash(python -c \"import flask, flask_sqlalchemy, werkzeug; print\\(''flask'', flask.__version__\\); print\\(''flask_sqlalchemy'', flask_sqlalchemy.__version__\\); print\\(''werkzeug'', werkzeug.__version__\\)\")",
+      "Bash(python -m pytest flask_user/tests/test_views.py -rA --tb=line -p no:cacheprovider)"
+    ]
+  }
+}

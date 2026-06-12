@@ -344,6 +344,48 @@ def test_reset_password_view(app, client):
     db_adapter.commit()
 
 
+def test_grace_login_without_confirmed_email(app, client):
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_adapter = um.db_manager.db_adapter
+
+    # Capture settings to restore (session-scoped fixtures leak state)
+    original_mode = um.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL
+    original_enable_username = um.USER_ENABLE_USERNAME
+    original_enable_email = um.USER_ENABLE_EMAIL
+    original_enable_confirm = um.USER_ENABLE_CONFIRM_EMAIL
+    original_enable_change_password = um.USER_ENABLE_CHANGE_PASSWORD
+
+    um.USER_ENABLE_USERNAME = True
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_CONFIRM_EMAIL = True
+    um.USER_ENABLE_CHANGE_PASSWORD = True
+    um.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL = 'grace'
+
+    # Make the user unconfirmed and log in -- grace mode allows login
+    user.email_confirmed_at = None
+    db_adapter.commit()
+    client.logout()
+    client.login(username=user.username, password='Password1')
+
+    # Lenient: a normal @login_required page is accessible while unconfirmed
+    client.get_valid_page(url_for('user_profile_page'))
+
+    # Strict: a @confirmed_email_required view is blocked and guides to confirm
+    client.get_invalid_page(url_for('user.change_password'), 'You must confirm your email')
+
+    # Restore state: re-confirm the user, restore settings, leave logged out
+    user.email_confirmed_at = datetime.datetime.utcnow()
+    db_adapter.commit()
+    client.logout()
+    um.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL = original_mode
+    um.USER_ENABLE_USERNAME = original_enable_username
+    um.USER_ENABLE_EMAIL = original_enable_email
+    um.USER_ENABLE_CONFIRM_EMAIL = original_enable_confirm
+    um.USER_ENABLE_CHANGE_PASSWORD = original_enable_change_password
+
+
 # NB: This test MUST be the LAST function in this file
 def test_logout_view(app, client):
     # Submit form and verify that response has no errors

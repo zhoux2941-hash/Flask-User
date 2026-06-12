@@ -13,7 +13,7 @@ except ImportError:
 from flask import current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_user, logout_user
 
-from .decorators import login_required
+from .decorators import login_required, confirmed_email_required
 from . import signals
 from .translation_utils import gettext as _    # map _() to gettext()
 
@@ -84,7 +84,7 @@ class UserManager__Views(object):
     #     # Log user in
     #     return self._do_login_user(user, safe_next_url)
 
-    @login_required
+    @confirmed_email_required
     def change_password_view(self):
         """ Prompt for old password and new password and change the user's password."""
 
@@ -628,14 +628,15 @@ class UserManager__Views(object):
         # Redirect to USER_UNAUTHORIZED_ENDPOINT
         return redirect(self._endpoint_url(self.USER_UNAUTHORIZED_ENDPOINT))
 
-    # def unconfirmed_email_view(self):
-    #     """ Prepare a Flash message and redirect to USER_UNCONFIRMED_ENDPOINT"""
-    #     # Prepare Flash message
-    #     url = request.script_root + request.path
-    #     flash(_("You must confirm your email to access '%(url)s'.", url=url), 'error')
-    #
-    #     # Redirect to USER_UNCONFIRMED_EMAIL_ENDPOINT
-    #     return redirect(self._endpoint_url(self.USER_UNCONFIRMED_EMAIL_ENDPOINT))
+    def unconfirmed_email_view(self):
+        """ Prepare a Flash message and redirect to USER_UNCONFIRMED_EMAIL_ENDPOINT"""
+        # Prepare Flash message
+        url = request.script_root + request.path
+        flash(_("You must confirm your email address to access '%(url)s'. "
+                "Check your email Inbox and Spam folders for the confirmation email.", url=url), 'error')
+
+        # Redirect to USER_UNCONFIRMED_EMAIL_ENDPOINT
+        return redirect(self._endpoint_url(self.USER_UNCONFIRMED_EMAIL_ENDPOINT))
 
 
     def _send_registered_email(self, user, user_email, request_email_confirmation):
@@ -678,7 +679,7 @@ class UserManager__Views(object):
         # Check if user has a confirmed email address
         if self.USER_ENABLE_EMAIL \
                 and self.USER_ENABLE_CONFIRM_EMAIL \
-                and not current_app.user_manager.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL \
+                and current_app.user_manager.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL not in (True, 'grace') \
                 and not self.db_manager.user_has_confirmed_email(user):
             url = url_for('user.resend_email_confirmation')
             flash(_('Your email address has not yet been confirmed. Check your email Inbox and Spam folders for the confirmation email or <a href="%(url)s">Re-send confirmation email</a>.', url=url), 'error')

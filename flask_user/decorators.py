@@ -9,22 +9,65 @@ from functools import wraps
 from flask import current_app, g
 from flask_login import current_user
 
-def _is_logged_in_with_confirmed_email(user_manager):
-    """| Returns True if user is logged in and has a confirmed email address.
-    | Returns False otherwise.
+
+def _is_authenticated(user_manager):
+    """Returns True if the current user is logged in."""
+    return user_manager.call_or_get(current_user.is_authenticated)
+
+
+def _confirmed_email_required_for_request(user_manager):
+    """Returns True if a confirmed email address is required to access a
+    ``@login_required`` / ``@roles_*`` view for the current request.
+
+    A confirmed email address is NOT required when:
+
+    - the view is decorated with ``@allow_unconfirmed_email``
+      (``g._flask_user_allow_unconfirmed_email`` is set), or
+    - the application runs in 'grace' mode
+      (``USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL == 'grace'``), which lets
+      logged-in users without a confirmed email address browse normal
+      protected views.
+    """
+    if getattr(g, '_flask_user_allow_unconfirmed_email', False):
+        return False
+    if user_manager.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL == 'grace':
+        return False
+    return True
+
+
+def _check_access(user_manager, require_confirmed_email, guide_to_confirm=False):
+    """Verifies that the current user may access a protected view.
+
+    | Returns a redirect response when access is denied.
+    | Returns None when access is allowed.
+
+    | Not logged in: returns unauthenticated_view().
+    | Logged in but missing a required confirmed email address: returns
+        unconfirmed_email_view() when ``guide_to_confirm`` is True,
+        else unauthenticated_view().
     """
     # User must be logged in
-    if user_manager.call_or_get(current_user.is_authenticated):
-        # Is unconfirmed email allowed for this view by @allow_unconfirmed_email?
-        unconfirmed_email_allowed = \
-            getattr(g, '_flask_user_allow_unconfirmed_email', False)
-        
-        # unconfirmed_email_allowed must be True or
-        # User must have at least one confirmed email address
-        if unconfirmed_email_allowed or user_manager.db_manager.user_has_confirmed_email(current_user):
-            return True
+    if not _is_authenticated(user_manager):
+        return user_manager.unauthenticated_view()
 
-    return False
+    # User must have a confirmed email address (when required for this view)
+    if require_confirmed_email \
+            and not user_manager.db_manager.user_has_confirmed_email(current_user):
+        if guide_to_confirm:
+            return user_manager.unconfirmed_email_view()
+        return user_manager.unauthenticated_view()
+
+    # Access is allowed
+    return None
+
+
+def _is_logged_in_with_confirmed_email(user_manager):
+    """| Returns True if the user is logged in and either has a confirmed email
+        address or is allowed to proceed without one.
+    | Returns False otherwise.
+    """
+    return _check_access(
+        user_manager, _confirmed_email_required_for_request(user_manager)) is None
 
 
 def login_required(view_function):
@@ -47,12 +90,52 @@ def login_required(view_function):
     @wraps(view_function)    # Tells debuggers that is is a function wrapper
     def decorator(*args, **kwargs):
         user_manager = current_app.user_manager
-        
-        # User must be logged in with a confirmed email address
-        allowed = _is_logged_in_with_confirmed_email(user_manager)
-        if not allowed:
-            # Redirect to unauthenticated page
-            return user_manager.unauthenticated_view()
+
+        # User must be logged in (with a confirmed email address, unless this
+        # view or 'grace' mode allows unconfirmed email addresses)
+        denied = _check_access(
+            user_manager, _confirmed_email_required_for_request(user_manager))
+        if denied is not None:
+            return denied
+
+        # It's OK to call the view
+        return view_function(*args, **kwargs)
+
+    return decorator
+
+
+def confirmed_email_required(view_function):
+    """ This decorator ensures that the current user is logged in **and**
+    has a confirmed email address.
+
+    Unlike ``@login_required``, this decorator always requires a confirmed
+    email address, even when ``USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL`` is
+    set to ``True`` or ``'grace'``. Use it to protect sensitive views (such as
+    changing a password) that must not be accessed by users who have not yet
+    confirmed their email address.
+
+    Example::
+
+        @route('/change-password')
+        @confirmed_email_required
+        def change_password():  # User must be logged in with a confirmed email
+            ...
+
+    | Calls unauthenticated_view() when the user is not logged in.
+    | Calls unconfirmed_email_view() when the user has not confirmed their
+        email address.
+    | Calls the decorated view otherwise.
+    """
+    @wraps(view_function)    # Tells debuggers that is is a function wrapper
+    def decorator(*args, **kwargs):
+        user_manager = current_app.user_manager
+
+        # User must be logged in AND have a confirmed email address,
+        # regardless of the USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL setting
+        denied = _check_access(
+            user_manager, require_confirmed_email=True, guide_to_confirm=True)
+        if denied is not None:
+            return denied
 
         # It's OK to call the view
         return view_function(*args, **kwargs)
@@ -86,10 +169,10 @@ def roles_accepted(*role_names):
             user_manager = current_app.user_manager
 
             # User must be logged in with a confirmed email address
-            allowed = _is_logged_in_with_confirmed_email(user_manager)
-            if not allowed:
-                # Redirect to unauthenticated page
-                return user_manager.unauthenticated_view()
+            denied = _check_access(
+                user_manager, _confirmed_email_required_for_request(user_manager))
+            if denied is not None:
+                return denied
 
             # User must have the required roles
             # NB: roles_required would call has_roles(*role_names): ('A', 'B') --> ('A', 'B')
@@ -129,10 +212,10 @@ def roles_required(*role_names):
             user_manager = current_app.user_manager
 
             # User must be logged in with a confirmed email address
-            allowed = _is_logged_in_with_confirmed_email(user_manager)
-            if not allowed:
-                # Redirect to unauthenticated page
-                return user_manager.unauthenticated_view()
+            denied = _check_access(
+                user_manager, _confirmed_email_required_for_request(user_manager))
+            if denied is not None:
+                return denied
 
             # User must have the required roles
             if not current_user.has_roles(*role_names):
@@ -191,11 +274,12 @@ def allow_unconfirmed_email(view_function):
         try:
             user_manager = current_app.user_manager
 
-            # User must be logged in with a confirmed email address
-            allowed = _is_logged_in_with_confirmed_email(user_manager)
-            if not allowed:
-                # Redirect to unauthenticated page
-                return user_manager.unauthenticated_view()
+            # User must be logged in (a confirmed email address is not required
+            # because g._flask_user_allow_unconfirmed_email is set above)
+            denied = _check_access(
+                user_manager, _confirmed_email_required_for_request(user_manager))
+            if denied is not None:
+                return denied
 
             # It's OK to call the view
             return view_function(*args, **kwargs)
