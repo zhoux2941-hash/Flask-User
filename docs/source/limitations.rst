@@ -66,6 +66,16 @@ The following data-model property names are fixed::
     UserInvitation.id                  # optional
     UserInvitation.email               # optional
     UserInvitation.invited_by_user_id  # optional
+    UserInvitation.created_at          # optional
+    UserInvitation.invited_at          # optional
+    UserInvitation.accepted_at         # optional
+    UserInvitation.failed_at           # optional
+
+The four ``*_at`` fields above are optional invitation-lifecycle timestamps.
+When present on your ``UserInvitation`` model, Flask-User records the invitation's
+progress (created, email-sent, accepted/consumed, send-failed) and treats invitation
+tokens as single-use. When absent, Flask-User falls back to deleting the invitation
+on consume or on a failed send -- with identical behavior across all database backends.
 
 
 If you have existing code, and are unable to globally change a fixed property name,

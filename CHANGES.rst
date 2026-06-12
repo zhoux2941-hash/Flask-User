@@ -22,6 +22,16 @@ For all of the above we finally had to break compatibility with **v0.6 (stable)*
 For non-customized Flask-User apps, the porting is relatively straightforward.
 See the 'Porting from v0.6 to v1.0+' section in our docs.
 
+* Unreleased:
+    * Defined an explicit ``UserInvitation`` lifecycle (pending -> sent -> accepted,
+      with a terminal failed/invalidated state) and made invitation tokens single-use.
+    * Unified the invitation email-send failure compensation across the SQLAlchemy,
+      MongoEngine and PynamoDB backends: the original send error is never masked, and
+      the invitation is marked failed (or deleted when the model has no lifecycle
+      fields) with identical behavior on every backend. The same non-masking cleanup
+      is applied to the new-User cleanup in the register view. Optional
+      ``created_at`` / ``invited_at`` / ``accepted_at`` / ``failed_at`` fields are used
+      when the application's ``UserInvitation`` model defines them.
 * v1.0.2.3:
     * Display "flash" message when change password fails
       (see `#239 <https://github.com/lingthio/Flask-User/issues/239>`_).

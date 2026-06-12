@@ -4,6 +4,8 @@
 # Author: Ling Thio <ling.thio@gmail.com>
 # Copyright (c) 2013 Ling Thio
 
+from datetime import datetime
+
 from .db_adapters import PynamoDbAdapter, DynamoDbAdapter, MongoDbAdapter, SQLDbAdapter
 from flask_user import current_user, ConfigError
 
@@ -120,10 +122,98 @@ class DBManager(object):
         return user_email
 
     def add_user_invitation(self, **kwargs):
-        """Add a UserInvitation object, with properties specified in ``**kwargs``."""
+        """Create and durably persist a UserInvitation in the 'pending' state.
+
+        Backend-uniform: when this returns the invitation is stored on every
+        backend and ``user_invitation.id`` is populated (the invitation token is
+        derived from the id). Sets the optional ``created_at`` lifecycle field if
+        the application's UserInvitation model defines it.
+        """
         user_invitation = self.UserInvitationClass(**kwargs)
-        self.db_adapter.add_object(user_invitation)
+        if hasattr(user_invitation, 'created_at'):
+            user_invitation.created_at = datetime.utcnow()
+        self.db_adapter.add_and_commit(user_invitation)
         return user_invitation
+
+    # UserInvitation lifecycle
+    # ------------------------
+    # An invitation moves through: pending -> sent -> accepted (consumed), with a
+    # terminal 'failed' (invalidated) branch when the email cannot be sent. These
+    # states are persisted only when the application's model defines the matching
+    # optional fields (created_at / invited_at / accepted_at / failed_at); models
+    # without them degrade gracefully (delete-on-consume, delete-on-failure) while
+    # keeping identical, backend-uniform behavior at this interface.
+
+    def mark_user_invitation_sent(self, user_invitation):
+        """Record that the invitation email was sent ('sent' state).
+
+        Sets the optional ``invited_at`` field (if the model defines it) and
+        persists. A no-op for models without lifecycle fields.
+        """
+        if hasattr(user_invitation, 'invited_at'):
+            user_invitation.invited_at = datetime.utcnow()
+            self.db_adapter.add_and_commit(user_invitation)
+
+    def invitation_is_consumed(self, user_invitation):
+        """Return True if the invitation has already been consumed.
+
+        Single-use read-side gate: an invitation is 'consumed' when the optional
+        ``accepted_at`` field exists and is set. Models without that field rely on
+        delete-on-consume (the row is gone), so they report False here.
+        """
+        return bool(getattr(user_invitation, 'accepted_at', None))
+
+    def consume_user_invitation(self, user_invitation):
+        """Consume an invitation on successful registration (single-use).
+
+        | If the model defines ``accepted_at``: mark it and persist (the row is
+            retained for audit).
+        | Otherwise: durably delete the invitation so its token cannot be reused.
+        """
+        if hasattr(user_invitation, 'accepted_at'):
+            user_invitation.accepted_at = datetime.utcnow()
+            self.db_adapter.add_and_commit(user_invitation)
+        else:
+            self.db_adapter.delete_and_commit(user_invitation)
+
+    def compensate_failed_user_invitation(self, user_invitation):
+        """Best-effort compensation after the invitation email fails to send.
+
+        Backend-uniform and **never raises**, so the original send error is the
+        one that propagates from the caller.
+
+        | If the model defines ``failed_at``: mark it and keep the row (resendable).
+        | Else if the model tracks lifecycle (``invited_at``) but has no explicit
+            failure marker: leave it pending so it can be resent.
+        | Otherwise: durably delete the just-created invitation.
+        """
+        try:
+            if hasattr(user_invitation, 'failed_at'):
+                user_invitation.failed_at = datetime.utcnow()
+                self.db_adapter.add_and_commit(user_invitation)
+            elif hasattr(user_invitation, 'invited_at'):
+                pass
+            else:
+                self.db_adapter.delete_and_commit(user_invitation)
+        except Exception:
+            # Cleanup is best-effort: swallow so the original send error is not masked.
+            self.app.logger.exception(
+                'Failed to compensate UserInvitation after an email send failure')
+
+    def compensate_failed_registration(self, user):
+        """Best-effort cleanup of a just-created User after the registration email
+        fails to send.
+
+        Backend-uniform and **never raises**, so the original send error is the
+        one that propagates from the caller.
+        """
+        try:
+            self.db_adapter.delete_and_commit(user)
+        except Exception:
+            # Cleanup is best-effort: swallow so the original send error is not masked.
+            self.app.logger.exception(
+                'Failed to delete User after a registration email send failure')
+
 
     def commit(self):
         """Commit session-based objects to the database."""

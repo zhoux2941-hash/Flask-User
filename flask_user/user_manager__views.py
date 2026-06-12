@@ -328,20 +328,21 @@ class UserManager__Views(object):
                 flash("User with that email has already registered", "error")
                 return redirect(url_for('user.invite_user'))
 
-            # Add UserInvitation
+            # Add UserInvitation (durably persisted; created_at set if supported)
             user_invitation = self.db_manager.add_user_invitation(
                 email=email,
                 invited_by_user_id=current_user.id)
-            self.db_manager.commit()
 
             try:
                 # Send invite_user email
                 self.email_manager.send_invite_user_email(current_user, user_invitation)
-            except Exception as e:
-                # delete new UserInvitation object if send fails
-                self.db_manager.delete_object(user_invitation)
-                self.db_manager.commit()
+            except Exception:
+                # Uniform, best-effort compensation that never masks the send error
+                self.db_manager.compensate_failed_user_invitation(user_invitation)
                 raise
+            else:
+                # Mark the invitation as sent
+                self.db_manager.mark_user_invitation_sent(user_invitation)
 
             # Send sent_invitation signal
             signals \
@@ -450,7 +451,7 @@ class UserManager__Views(object):
                 user_invitation_id = data_items[0]
                 user_invitation = self.db_manager.get_user_invitation_by_id(user_invitation_id)
 
-            if not user_invitation:
+            if not user_invitation or self.db_manager.invitation_is_consumed(user_invitation):
                 flash("Invalid invitation token", "error")
                 return redirect(url_for('user.login'))
 
@@ -484,21 +485,25 @@ class UserManager__Views(object):
             self.db_manager.save_user_and_user_email(user, user_email)
             self.db_manager.commit()
 
-            # Send 'registered' email and delete new User object if send fails
+            # Send 'registered' email; on failure clean up the new User (best-effort)
             if self.USER_SEND_REGISTERED_EMAIL:
                 try:
                     # Send 'confirm email' or 'registered' email
                     self._send_registered_email(user, user_email, request_email_confirmation)
-                except Exception as e:
-                    # delete new User object if send  fails
-                    self.db_manager.delete_object(user)
-                    self.db_manager.commit()
+                except Exception:
+                    # Uniform, best-effort compensation that never masks the send error
+                    self.db_manager.compensate_failed_registration(user)
                     raise
 
             # Send user_registered signal
             signals.user_registered.send(current_app._get_current_object(),
                                          user=user,
                                          user_invitation=user_invitation)
+
+            # Consume the invitation (single-use) now that registration succeeded.
+            # Done after the signal so listeners still see loaded attributes.
+            if user_invitation:
+                self.db_manager.consume_user_invitation(user_invitation)
 
             # Redirect if USER_ENABLE_CONFIRM_EMAIL is set
             if self.USER_ENABLE_CONFIRM_EMAIL and request_email_confirmation:

@@ -82,6 +82,55 @@ class DbAdapterInterface(object):
         raise NotImplementedError
 
 
+    # Composite, backend-uniform persistence operations
+    # --------------------------------------------------
+    # These wrap the granular methods above so that callers get identical
+    # semantics on every backend -- session-based (db.session) as well as
+    # object-based (object.save()) -- instead of having to reason about whether
+    # add_object()/delete_object() persist immediately or only on commit().
+
+    def add_and_commit(self, object):
+        """ Durably persist a new ``object``.
+
+        | Backend-uniform contract: when this returns, ``object`` has been
+            durably stored on every backend and ``object.id`` is populated.
+        | Implemented in terms of ``add_object()`` + ``commit()``, which already
+            encapsulate the per-backend behavior.
+        | On commit failure the (possibly dirty) session is rolled back and the
+            error is re-raised, so no half-committed state is left behind.
+        """
+        self.add_object(object)
+        try:
+            self.commit()
+        except Exception:
+            self.rollback()
+            raise
+        return object
+
+    def delete_and_commit(self, object):
+        """ Durably delete ``object``.
+
+        | Backend-uniform contract: when this returns, ``object`` has been
+            removed on every backend.
+        | On commit failure the session is rolled back and the error is
+            re-raised.
+        """
+        self.delete_object(object)
+        try:
+            self.commit()
+        except Exception:
+            self.rollback()
+            raise
+
+    def rollback(self):
+        """ Discard uncommitted work staged in the current session.
+
+        | Session-based ODMs would call something like ``db.session.rollback()``.
+        | Object-based ODMs stage nothing, so this is a no-op.
+        """
+        pass
+
+
     # Database management methods
     # ---------------------------
 

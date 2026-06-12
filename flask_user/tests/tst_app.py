@@ -102,6 +102,15 @@ if ORM_type=='SQLAlchemy':
         invited_by_user = db.relationship('User', uselist=False)
         # token used for registration page to identify user registering
         token = db.Column(db.String(100), nullable=False, server_default='')
+        # Optional lifecycle timestamps (used by Flask-User only when present):
+        #   created_at  -> invitation created (pending)
+        #   invited_at  -> invitation email sent
+        #   accepted_at -> invitation consumed by a successful registration
+        #   failed_at   -> invitation email send failed (invalidated)
+        created_at = db.Column(db.DateTime(), nullable=True)
+        invited_at = db.Column(db.DateTime(), nullable=True)
+        accepted_at = db.Column(db.DateTime(), nullable=True)
+        failed_at = db.Column(db.DateTime(), nullable=True)
 
     # Define the Role data-model
     class Role(db.Model):
@@ -176,30 +185,34 @@ def init_app(app, test_config=None):                # For automated tests
     assert user_manager.USER_EMAIL_SENDER_NAME=='TestApp'
     assert user_manager.USER_EMAIL_SENDER_EMAIL=='noreply@example.com'
 
-    # Reset database by dropping, then creating all tables
+    # Reset database and seed test users.
+    # Flask-SQLAlchemy 3.x requires an active application context for
+    # create_all/drop_all and session operations; the test fixture only pushes
+    # its context after init_app() returns, so push one here for the DB setup.
     db_manager = user_manager.db_manager
-    db_manager.drop_all_tables()
-    db_manager.create_all_tables()
+    with app.app_context():
+        db_manager.drop_all_tables()
+        db_manager.create_all_tables()
 
-    # For debugging purposes
-    token = user_manager.generate_token('abc', 123, 'xyz')
-    data_items = user_manager.token_manager.verify_token(token, 3600)
-    assert data_items is not None
-    assert data_items[0] == 'abc'
-    assert data_items[1] == 123
-    assert data_items[2] == 'xyz'
+        # For debugging purposes
+        token = user_manager.generate_token('abc', 123, 'xyz')
+        data_items = user_manager.token_manager.verify_token(token, 3600)
+        assert data_items is not None
+        assert data_items[0] == 'abc'
+        assert data_items[1] == 123
+        assert data_items[2] == 'xyz'
 
-    # Create regular 'member' user
-    user = db_manager.add_user(username='member', email='member@example.com',
-            password=user_manager.hash_password('Password1'), email_confirmed_at=datetime.datetime.utcnow())
-    db_manager.commit()
+        # Create regular 'member' user
+        user = db_manager.add_user(username='member', email='member@example.com',
+                password=user_manager.hash_password('Password1'), email_confirmed_at=datetime.datetime.utcnow())
+        db_manager.commit()
 
-    # Create 'user007' user with 'secret' and 'agent' roles
-    user = db_manager.add_user(username='user007', email='admin@example.com',
-            password=user_manager.hash_password('Password1'))
-    db_manager.add_user_role(user, 'secret')
-    db_manager.add_user_role(user, 'agent')
-    db_manager.commit()
+        # Create 'user007' user with 'secret' and 'agent' roles
+        user = db_manager.add_user(username='user007', email='admin@example.com',
+                password=user_manager.hash_password('Password1'))
+        db_manager.add_user_role(user, 'secret')
+        db_manager.add_user_role(user, 'agent')
+        db_manager.commit()
 
     # The '/' page is accessible to anyone
     @app.route('/')

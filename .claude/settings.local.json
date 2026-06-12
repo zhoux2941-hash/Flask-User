@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/test_views.py -q)",
+      "Bash(python -c \"import flask, werkzeug, flask_login, flask_sqlalchemy; print\\(''flask'', flask.__version__\\); print\\(''werkzeug'', werkzeug.__version__\\); print\\(''flask_login'', flask_login.__version__\\); print\\(''flask_sqlalchemy'', flask_sqlalchemy.__version__\\)\")",
+      "Bash(python -m pytest \"flask_user/tests/test_views.py::test_login_view\" --tb=long -p no:cacheprovider)",
+      "Bash(python -m pytest flask_user/tests/test_views.py -q --tb=short -p no:cacheprovider)",
+      "Bash(python -c \"import flask_user; print\\(''''flask_user imports cleanly''''\\)\")",
+      "Bash(python -m pytest flask_user/tests/ -q --tb=line -p no:cacheprovider)",
+      "Bash(python -m pytest flask_user/tests/ -q --tb=no -p no:cacheprovider --deselect \"flask_user/tests/test_views.py::test_invite_user_marks_sent\" --deselect \"flask_user/tests/test_views.py::test_invite_user_email_failure\" --deselect \"flask_user/tests/test_invitation_single_use\" --deselect \"flask_user/tests/test_views.py::test_invitation_single_use\")",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py flask_user/tests/test_roles.py -q --tb=no -p no:cacheprovider)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py -q --tb=no -p no:cacheprovider)",
+      "Bash(python -m pytest flask_user/tests/test_roles.py -q --tb=no -p no:cacheprovider)"
+    ]
+  }
+}

@@ -1,5 +1,7 @@
 import datetime
 
+import pytest
+
 from flask import url_for
 
 from .utils import utils_prepare_user
@@ -342,6 +344,113 @@ def test_reset_password_view(app, client):
     # Restore password
     user.password = old_password_hash
     db_adapter.commit()
+
+
+def test_invite_user_marks_sent(app, client):
+    """A successful invitation is durably persisted and marked 'sent'."""
+    utils_prepare_user(app)
+
+    um = app.user_manager
+    um.USER_ENABLE_USERNAME = True
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    UserInvitation = db_manager.UserInvitationClass
+
+    # invite_user is @login_required -- ensure the inviter is authenticated
+    client.login(username='testuser', password='Password1')
+
+    email = 'sentstate@example.com'
+    client.post_valid_form(url_for('user.invite_user'), email=email)
+
+    inv = db_adapter.find_first_object(UserInvitation, email=email)
+    assert inv is not None
+    assert inv.invited_at is not None       # 'sent'
+    assert inv.accepted_at is None
+    assert inv.failed_at is None
+
+
+def test_invite_user_email_failure(app, client):
+    """When the invitation email fails: the original error propagates (not a
+    cleanup error), the invitation is marked 'failed' rather than left looking
+    like a valid pending invite, and the DB session stays usable."""
+    utils_prepare_user(app)
+
+    um = app.user_manager
+    um.USER_ENABLE_USERNAME = True
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    UserInvitation = db_manager.UserInvitationClass
+
+    client.login(username='testuser', password='Password1')
+
+    class _SendError(Exception):
+        pass
+
+    original_send = um.email_manager.send_invite_user_email
+
+    def _boom(*args, **kwargs):
+        raise _SendError('simulated email failure')
+
+    um.email_manager.send_invite_user_email = _boom
+    email = 'sendfail@example.com'
+    try:
+        # The ORIGINAL send error must propagate -- not masked by cleanup
+        with pytest.raises(_SendError):
+            client.client.post(
+                url_for('user.invite_user'),
+                data=dict(email=email),
+                follow_redirects=True)
+    finally:
+        um.email_manager.send_invite_user_email = original_send
+
+    inv = db_adapter.find_first_object(UserInvitation, email=email)
+    assert inv is not None                   # retained for audit / resend
+    assert inv.failed_at is not None         # 'invalidated', not pending
+    assert inv.invited_at is None
+    assert inv.accepted_at is None
+
+    # Session is still usable after the failed request + compensation commit
+    assert db_adapter.find_first_object(UserInvitation, email=email) is not None
+
+
+def test_invitation_single_use(app, client):
+    """An invitation token is single-use: consumed on the first successful
+    registration and rejected on any subsequent attempt."""
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    UserInvitation = db_manager.UserInvitationClass
+
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_ENABLE_CONFIRM_EMAIL = False
+
+    email = 'singleuse@example.com'
+    user_invitation = UserInvitation(email=email, invited_by_user=user)
+    db_adapter.add_and_commit(user_invitation)
+    token = um.token_manager.generate_token(user_invitation.id)
+
+    # First registration with the token succeeds and consumes the invitation
+    url = url_for('user.register', token=token)
+    client.post_valid_form(url, email=email, password='Password1')
+
+    consumed = db_adapter.find_first_object(UserInvitation, email=email)
+    assert consumed is not None
+    assert consumed.accepted_at is not None     # consumed
+
+    # Second registration with the SAME token is rejected
+    url = url_for('user.register', token=token)
+    client.post_invalid_form(url, 'Invalid invitation token',
+                             email='singleuse2@example.com', password='Password1')
 
 
 # NB: This test MUST be the LAST function in this file

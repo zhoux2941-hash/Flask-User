@@ -159,6 +159,14 @@ class SQLDbAdapter(DbAdapterInterface):
         """
         self.db.session.commit()
 
+    def rollback(self):
+        """Discard uncommitted work staged in the current session.
+
+        Rolls back the SQLAlchemy session so a failed commit does not leave
+        the session in a dirty, unusable state.
+        """
+        self.db.session.rollback()
+
 
     # Database management methods
     # ---------------------------
