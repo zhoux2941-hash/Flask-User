@@ -37,7 +37,9 @@ class SendgridEmailAdapter(EmailAdapterInterface):
             raise ConfigError(SENDGRID_IMPORT_ERROR_MESSAGE)
 
 
-    def send_email_message(self, recipient, subject, html_message, text_message, sender_email, sender_name):
+    def send_email_message(self, recipient, subject, html_message, text_message,
+                           sender_email, sender_name,
+                           reply_to=None, headers=None):
         """ Send email message via sendgrid-python.
 
         Args:
@@ -45,6 +47,10 @@ class SendgridEmailAdapter(EmailAdapterInterface):
             subject: Subject line.
             html_message: The message body in HTML.
             text_message: The message body in plain text.
+            sender_email: Sender's email address.
+            sender_name: Sender's display name.
+            reply_to (str, optional): Reply-to email address. Defaults to None.
+            headers (dict, optional): Custom headers dict. Defaults to None.
         """
 
         if not current_app.testing:  # pragma: no cover
@@ -59,8 +65,18 @@ class SendgridEmailAdapter(EmailAdapterInterface):
                 # Note: RFC 1341: text must be first, followed by html
                 mail = Mail(from_email, subject, to_email, text_content)
                 mail.add_content(html_content)
+
+                # Set reply-to if provided
+                if reply_to:
+                    mail.reply_to = Email(reply_to)
+
+                # Build request body and add custom headers if provided
+                request_body = mail.get()
+                if headers:
+                    request_body['headers'] = headers
+
                 # Send mail via the Sendgrid API
-                response = self.sg.client.mail.send.post(request_body=mail.get())
+                response = self.sg.client.mail.send.post(request_body=request_body)
                 print(response.status_code)
                 print(response.body)
                 print(response.headers)

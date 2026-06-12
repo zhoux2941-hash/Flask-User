@@ -35,7 +35,9 @@ class SMTPEmailAdapter(EmailAdapterInterface):
                 "The Flask-Mail package is missing. Install Flask-Mail with 'pip install Flask-Mail'.")
         self.mail = Mail(app)
 
-    def send_email_message(self, recipient, subject, html_message, text_message, sender_email, sender_name):
+    def send_email_message(self, recipient, subject, html_message, text_message,
+                           sender_email, sender_name,
+                           reply_to=None, headers=None):
         """ Send email message via Flask-Mail.
 
         Args:
@@ -43,6 +45,10 @@ class SMTPEmailAdapter(EmailAdapterInterface):
             subject: Subject line.
             html_message: The message body in HTML.
             text_message: The message body in plain text.
+            sender_email: Sender's email address.
+            sender_name: Sender's display name.
+            reply_to (str, optional): Reply-to email address. Defaults to None.
+            headers (dict, optional): Custom headers dict. Defaults to None.
         """
 
         # Construct sender from sender_name and sender_email
@@ -53,12 +59,21 @@ class SMTPEmailAdapter(EmailAdapterInterface):
             try:
                 # Prepare email message
                 from flask_mail import Message
-                message = Message(
-                    subject,
+
+                # Build optional kwargs to preserve backward compatibility
+                message_kwargs = dict(
+                    subject=subject,
                     sender=sender,
                     recipients=[recipient],
                     html=html_message,
-                    body=text_message)
+                    body=text_message,
+                )
+                if reply_to:
+                    message_kwargs['reply_to'] = reply_to
+                if headers:
+                    message_kwargs['extra_headers'] = headers
+
+                message = Message(**message_kwargs)
 
                 # Send email message
                 self.mail.send(message)

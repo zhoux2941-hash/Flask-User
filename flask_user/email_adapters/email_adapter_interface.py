@@ -19,7 +19,9 @@ class EmailAdapterInterface(object):
         """
         pass
 
-    def send_email_message(self, recipient, subject, html_message, text_message, sender_email, sender_name):
+    def send_email_message(self, recipient, subject, html_message, text_message,
+                           sender_email, sender_name,
+                           reply_to=None, headers=None):
         """ Send email message via an email mailer.
 
         Args:
@@ -27,5 +29,10 @@ class EmailAdapterInterface(object):
             subject: Subject line.
             html_message: The message body in HTML.
             text_message: The message body in plain text.
+            sender_email: Sender's email address.
+            sender_name: Sender's display name.
+            reply_to (str, optional): Reply-to email address. Defaults to None (no reply-to header).
+            headers (dict, optional): Dictionary of custom headers to include in the email.
+                Keys are header names, values are header values. Defaults to None (no extra headers).
         """
         raise NotImplementedError

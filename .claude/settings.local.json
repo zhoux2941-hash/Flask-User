@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/test_email_adapters.py -v)",
+      "Bash(python -m pytest flask_user/tests/ -v)"
+    ]
+  }
+}

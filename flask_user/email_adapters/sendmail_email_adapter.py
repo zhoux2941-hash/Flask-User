@@ -31,7 +31,9 @@ class SendmailEmailAdapter(EmailAdapterInterface):
                 "The Flask-Sendmail package is missing. Install Flask-Sendmail with 'pip install Flask-Sendmail'.")
         self.mail = Mail(app)
 
-    def send_email_message(self, recipient, subject, html_message, text_message, sender_email, sender_name):
+    def send_email_message(self, recipient, subject, html_message, text_message,
+                           sender_email, sender_name,
+                           reply_to=None, headers=None):
         """ Send email message via Flask-Sendmail.
 
         Args:
@@ -39,17 +41,34 @@ class SendmailEmailAdapter(EmailAdapterInterface):
             subject: Subject line.
             html_message: The message body in HTML.
             text_message: The message body in plain text.
+            sender_email: Sender's email address.
+            sender_name: Sender's display name.
+            reply_to (str, optional): Reply-to email address. Defaults to None.
+            headers (dict, optional): Custom headers dict. Defaults to None.
         """
+
+        # Construct sender from sender_name and sender_email
+        sender = '"%s" <%s>' % (sender_name, sender_email) if sender_name else sender_email
 
         if not current_app.testing:  # pragma: no cover
 
             # Prepare email message
             from flask_sendmail import Message
-            message = Message(
-                subject,
+
+            # Build optional kwargs to preserve backward compatibility
+            message_kwargs = dict(
+                subject=subject,
+                sender=sender,
                 recipients=[recipient],
                 html=html_message,
-                body=text_message)
+                body=text_message,
+            )
+            if reply_to:
+                message_kwargs['reply_to'] = reply_to
+            if headers:
+                message_kwargs['extra_headers'] = headers
+
+            message = Message(**message_kwargs)
 
             # Send email message
             self.mail.send(message)

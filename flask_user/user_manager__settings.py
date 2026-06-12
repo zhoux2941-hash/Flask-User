@@ -94,6 +94,17 @@ class UserManager__Settings(object):
     #: | Optional. Defaults to USER_APP_NAME setting.
     USER_EMAIL_SENDER_NAME = ''
 
+    #: | Reply-to email address for outgoing emails.
+    #: | Optional. When set, the Reply-To header will be added to all outgoing emails.
+    #: | Defaults to empty string (no Reply-To header).
+    USER_EMAIL_REPLY_TO = ''
+
+    #: | Dictionary of custom headers to include in outgoing emails.
+    #: | Optional. Keys are header names, values are header values.
+    #: | Example: ``{'X-Campaign': 'welcome', 'X-Source': 'app'}``
+    #: | Defaults to empty dict (no extra headers).
+    USER_EMAIL_HEADERS = {}
+
     #: | The way Flask-User handles case insensitive searches.
     #: | Valid options are:
     #: | - 'ifind' (default): Use the case insensitive ifind_first_object()

@@ -25,6 +25,32 @@ Flask-User works with the SMTPEmailAdapter by default, but another EmailAdapter 
     user_manager.email_adapter = SendgridEmailAdapter(app)
 
 
+Reply-To and Custom Headers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+All built-in EmailAdapters (SMTP, Sendmail, SendGrid) support adding a
+**Reply-To** address and arbitrary **custom headers** to every outgoing email.
+Configure them via Flask app config::
+
+    # Set a global Reply-To address
+    app.config['USER_EMAIL_REPLY_TO'] = 'support@example.com'
+
+    # Add custom headers to all outgoing emails
+    app.config['USER_EMAIL_HEADERS'] = {
+        'X-Campaign': 'welcome',
+        'X-Source': 'myapp',
+    }
+
+Both settings are optional. When not configured (or set to empty string / empty
+dict), no Reply-To header or extra headers are added — preserving the original
+behavior.
+
+These values are forwarded to the EmailAdapter by the ``EmailManager`` and are
+available in every ``send_email_message`` call as the ``reply_to`` and
+``headers`` keyword arguments. Custom adapter implementations should accept
+these parameters (they default to ``None``).
+
+
 --------
 
 Customizing Email messages
