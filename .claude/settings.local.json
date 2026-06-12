@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/test_views.py -q)",
+      "Bash(python -m pytest \"flask_user/tests/test_views.py::test_login_view\" -q)",
+      "Bash(python -c \"import flask,werkzeug; print\\(''flask'',flask.__version__\\); print\\(''werkzeug'',werkzeug.__version__\\)\")",
+      "Bash(python -c \"import flask_login; print\\(flask_login.__version__\\)\")",
+      "Bash(python -c \"import flask_sqlalchemy; print\\(flask_sqlalchemy.__version__\\)\")",
+      "Bash(python _tmp_verify_reset.py)",
+      "Bash(grep -v \"Deprecation warning\\\\|WARNING: Flask-User\\\\|trapped\\\\|bcrypt\\\\|__about__\\\\|_load_backend_mixin\\\\|Traceback \\(most recent call last\\):$\\\\|^  File \\\\|^    version\")"
+    ]
+  }
+}

@@ -344,6 +344,70 @@ def test_reset_password_view(app, client):
     db_adapter.commit()
 
 
+def test_reset_password_multiple_emails_view(app, client):
+    # Regression test: the reset-password token must bind to the specific email
+    # object (UserEmail) that received the email -- not to the user's primary
+    # email. Otherwise a reset requested for a non-primary address stamps
+    # email_confirmed_at on the wrong row.
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_FORGOT_PASSWORD = True
+    um.USER_ENABLE_MULTIPLE_EMAILS = True
+
+    UserEmail = app.UserEmailClass
+    db_manager.UserEmailClass = UserEmail
+
+    # Start from a clean slate (other tests may leave UserEmail rows behind)
+    for existing in list(db_manager.find_user_emails(user)):
+        db_adapter.delete_object(existing)
+    db_adapter.commit()
+
+    # A confirmed primary email and a separate, *unconfirmed* secondary email
+    primary_email = UserEmail(
+        user=user,
+        email='reset_primary@example.com',
+        email_confirmed_at=datetime.datetime.utcnow(),
+        is_primary=True,
+    )
+    secondary_email = UserEmail(
+        user=user,
+        email='reset_secondary@example.com',
+        email_confirmed_at=None,
+        is_primary=False,
+    )
+    db_adapter.add_object(primary_email)
+    db_adapter.add_object(secondary_email)
+    db_adapter.commit()
+
+    old_password_hash = user.password
+
+    # A reset token generated for the *secondary* email object, mirroring a
+    # forgot-password request submitted with the secondary address.
+    um.USER_AUTO_LOGIN_AFTER_RESET_PASSWORD = False
+    token = um.generate_token(secondary_email.id)
+    url = url_for('user.reset_password', token=token)
+    client.post_valid_form(url, new_password='Password9')
+
+    # The secondary email (which received the link) is the one that gets confirmed...
+    assert secondary_email.email_confirmed_at is not None
+    # ...and the password is reset.
+    assert user.password != old_password_hash
+
+    # Restore state
+    user.password = old_password_hash
+    db_adapter.delete_object(primary_email)
+    db_adapter.delete_object(secondary_email)
+    db_adapter.commit()
+    um.USER_ENABLE_MULTIPLE_EMAILS = False
+    db_manager.UserEmailClass = None
+
+
 # NB: This test MUST be the LAST function in this file
 def test_logout_view(app, client):
     # Submit form and verify that response has no errors
