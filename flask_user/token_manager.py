@@ -104,10 +104,21 @@ class TokenManager(object):
 
         from cryptography.fernet import InvalidToken
 
+        # A token is always a non-empty string. Anything else (e.g. a None cookie)
+        # cannot be a valid token, so short-circuit to the invalid-token result.
+        if not isinstance(token, str):
+            return None
+
         try:
             concatenated_str = self.decrypt_string(token, expiration_in_seconds)
             data_items = self.decode_data_items(concatenated_str)
-        except InvalidToken:
+        # InvalidToken         -- decryption failed (bad signature / expired / corrupt).
+        # The remaining errors -- the token decrypted, but its content does not satisfy
+        #                         the encoding protocol (non-UTF-8 bytes, a malformed
+        #                         integer segment, etc.).
+        # In every case the token is invalid, so fail closed and return None instead
+        # of letting the exception propagate into a 500.
+        except (InvalidToken, ValueError, TypeError, UnicodeDecodeError, KeyError):
             data_items = None
 
         return data_items
@@ -218,8 +229,21 @@ class TokenManager(object):
 
         Example:
             ``decode_int('B7')`` returns ``123``.
+
+        Raises:
+            ValueError: if ``str`` is empty or contains a character outside the
+                encoding ALPHABET, i.e. it is not a protocol-conformant integer.
         """
+        # encode_int() never produces an empty string, so an empty integer
+        # segment means the decrypted payload is malformed.
+        if not str:
+            raise ValueError('Invalid token: empty integer segment.')
         n = 0
         for c in str:
+            # Reject any character outside the encoding ALPHABET instead of
+            # raising an opaque KeyError on the dict lookup below.
+            if c not in self.ALPHABET_REVERSE:
+                raise ValueError(
+                    'Invalid token: %r is not a valid integer character.' % c)
             n = n * self.BASE + self.ALPHABET_REVERSE[c]
         return n

@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m py_compile flask_user/token_manager.py flask_user/user_mixin.py flask_user/tests/test_misc.py)",
+      "Bash(python -m pytest flask_user/tests/test_misc.py -q)",
+      "Bash(python -m pytest \"flask_user/tests/test_misc.py::test_verify_token_with_malformed_payload\" -q --tb=short)",
+      "Bash(python _tmp_token_check.py)",
+      "Bash(cd:*)"
+    ]
+  }
+}

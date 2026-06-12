@@ -43,7 +43,10 @@ class UserMixin(FlaskLoginUserMixin):
 
         # Verify password_ends_with
         token_is_valid = False
-        if data_items:
+        # A valid token from get_id() always carries (user_id, password_ends_with).
+        # Require both items so a short/malformed payload routes to the invalid
+        # branch instead of raising an IndexError below.
+        if data_items and len(data_items) >= 2:
 
             # Load user by User ID
             user_id = data_items[0]
