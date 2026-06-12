@@ -454,6 +454,12 @@ class UserManager__Views(object):
                 flash("Invalid invitation token", "error")
                 return redirect(url_for('user.login'))
 
+            # Reject already-used invitations
+            if hasattr(user_invitation, 'accepted_at') \
+                    and user_invitation.accepted_at is not None:
+                flash("This invitation has already been used.", "error")
+                return redirect(url_for('user.login'))
+
             register_form.invite_token.data = invite_token
 
         if request.method != 'POST':
@@ -482,6 +488,11 @@ class UserManager__Views(object):
                     request_email_confirmation = False
 
             self.db_manager.save_user_and_user_email(user, user_email)
+
+            # Mark invitation as consumed (within same transaction for atomicity)
+            if user_invitation:
+                self.db_manager.mark_invitation_accepted(user_invitation)
+
             self.db_manager.commit()
 
             # Send 'registered' email and delete new User object if send fails

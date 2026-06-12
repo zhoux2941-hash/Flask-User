@@ -270,6 +270,10 @@ def test_register_view(app, client):
     url = url_for('user.register', token=token)
     client.post_valid_form(url, email=user_invitation.email, password='Password1')
 
+    # Verify invitation was marked as consumed
+    user_invitation = db_adapter.get_object(UserInvitation, user_invitation.id)
+    assert user_invitation.accepted_at is not None
+
     # POST with USER_ENABLE_CONFIRM_EMAIL=True
     um.USER_REQUIRE_INVITATION = False
     um.USER_ENABLE_CONFIRM_EMAIL = True
@@ -286,6 +290,73 @@ def test_register_view(app, client):
     um.USER_AUTO_LOGIN_AFTER_REGISTER = True
     url = url_for('user.register', reg_next='/')
     client.post_valid_form(url, email='register3@example.com', password='Password1')
+
+def test_register_view_rejects_reused_invitation(app, client):
+    """Verify that an invitation can only be used once (single-use lifecycle)."""
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_SEND_REGISTERED_EMAIL = False
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = False
+
+    # Logout so we can register a new user
+    client.client.get(url_for('user.logout'), follow_redirects=True)
+
+    UserInvitation = db_manager.UserInvitationClass
+
+    # --- Step 1: Create invitation and use it successfully (first use) ---
+    invitation1 = UserInvitation(email='firstuse@example.com', invited_by_user=user)
+    db_adapter.add_object(invitation1)
+    db_adapter.commit()
+
+    token1 = um.token_manager.generate_token(invitation1.id)
+    url = url_for('user.register', token=token1)
+    client.post_valid_form(url, email='firstuse@example.com', password='Password1')
+
+    # Verify invitation1 was consumed
+    invitation1 = db_adapter.get_object(UserInvitation, invitation1.id)
+    assert invitation1.accepted_at is not None
+
+    # Logout the newly registered user
+    client.client.get(url_for('user.logout'), follow_redirects=True)
+
+    # --- Step 2: Reuse the same (now consumed) token via GET ---
+    url = url_for('user.register', token=token1)
+    client.get_invalid_page(url, 'This invitation has already been used')
+
+    # --- Step 3: Reuse the same (now consumed) token via POST ---
+    url = url_for('user.register', token=token1)
+    client.post_invalid_form(url, 'This invitation has already been used',
+                             email='reuse@example.com', password='Password1')
+
+    # --- Step 4: Manually mark a fresh invitation as consumed, then try to use it ---
+    invitation2 = UserInvitation(email='preused@example.com', invited_by_user=user)
+    db_adapter.add_object(invitation2)
+    db_adapter.commit()
+
+    # Simulate prior consumption
+    invitation2.accepted_at = datetime.datetime.utcnow()
+    db_adapter.save_object(invitation2)
+    db_adapter.commit()
+
+    token2 = um.token_manager.generate_token(invitation2.id)
+
+    # GET with pre-consumed token should be rejected
+    url = url_for('user.register', token=token2)
+    client.get_invalid_page(url, 'This invitation has already been used')
+
+    # POST with pre-consumed token should be rejected
+    url = url_for('user.register', token=token2)
+    client.post_invalid_form(url, 'This invitation has already been used',
+                             email='preused@example.com', password='Password1')
 
 def test_resend_email_confirmation_view(app, client):
     user = utils_prepare_user(app)

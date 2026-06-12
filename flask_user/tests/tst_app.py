@@ -102,6 +102,8 @@ if ORM_type=='SQLAlchemy':
         invited_by_user = db.relationship('User', uselist=False)
         # token used for registration page to identify user registering
         token = db.Column(db.String(100), nullable=False, server_default='')
+        # timestamp when the invitation was consumed (accepted)
+        accepted_at = db.Column(db.DateTime(), nullable=True)
 
     # Define the Role data-model
     class Role(db.Model):
@@ -165,41 +167,42 @@ def init_app(app, test_config=None):                # For automated tests
         app.config.update(test_config)
 
     # Setup Flask-User
-    if ORM_type == 'SQLAlchemy':
-        RoleClass = Role
-        user_manager = CustomUserManager(app, db, User, UserInvitationClass=UserInvitation, RoleClass=RoleClass)
-    else:
-        RoleClass = None
-        user_manager = CustomUserManager(app, db, User, RoleClass=RoleClass)
+    with app.app_context():
+        if ORM_type == 'SQLAlchemy':
+            RoleClass = Role
+            user_manager = CustomUserManager(app, db, User, UserInvitationClass=UserInvitation, RoleClass=RoleClass)
+        else:
+            RoleClass = None
+            user_manager = CustomUserManager(app, db, User, RoleClass=RoleClass)
 
-    # Test MAIL_DEFAULT_SENDER parser
-    assert user_manager.USER_EMAIL_SENDER_NAME=='TestApp'
-    assert user_manager.USER_EMAIL_SENDER_EMAIL=='noreply@example.com'
+        # Test MAIL_DEFAULT_SENDER parser
+        assert user_manager.USER_EMAIL_SENDER_NAME=='TestApp'
+        assert user_manager.USER_EMAIL_SENDER_EMAIL=='noreply@example.com'
 
-    # Reset database by dropping, then creating all tables
-    db_manager = user_manager.db_manager
-    db_manager.drop_all_tables()
-    db_manager.create_all_tables()
+        # Reset database by dropping, then creating all tables
+        db_manager = user_manager.db_manager
+        db_manager.drop_all_tables()
+        db_manager.create_all_tables()
 
-    # For debugging purposes
-    token = user_manager.generate_token('abc', 123, 'xyz')
-    data_items = user_manager.token_manager.verify_token(token, 3600)
-    assert data_items is not None
-    assert data_items[0] == 'abc'
-    assert data_items[1] == 123
-    assert data_items[2] == 'xyz'
+        # For debugging purposes
+        token = user_manager.generate_token('abc', 123, 'xyz')
+        data_items = user_manager.token_manager.verify_token(token, 3600)
+        assert data_items is not None
+        assert data_items[0] == 'abc'
+        assert data_items[1] == 123
+        assert data_items[2] == 'xyz'
 
-    # Create regular 'member' user
-    user = db_manager.add_user(username='member', email='member@example.com',
-            password=user_manager.hash_password('Password1'), email_confirmed_at=datetime.datetime.utcnow())
-    db_manager.commit()
+        # Create regular 'member' user
+        user = db_manager.add_user(username='member', email='member@example.com',
+                password=user_manager.hash_password('Password1'), email_confirmed_at=datetime.datetime.utcnow())
+        db_manager.commit()
 
-    # Create 'user007' user with 'secret' and 'agent' roles
-    user = db_manager.add_user(username='user007', email='admin@example.com',
-            password=user_manager.hash_password('Password1'))
-    db_manager.add_user_role(user, 'secret')
-    db_manager.add_user_role(user, 'agent')
-    db_manager.commit()
+        # Create 'user007' user with 'secret' and 'agent' roles
+        user = db_manager.add_user(username='user007', email='admin@example.com',
+                password=user_manager.hash_password('Password1'))
+        db_manager.add_user_role(user, 'secret')
+        db_manager.add_user_role(user, 'agent')
+        db_manager.commit()
 
     # The '/' page is accessible to anyone
     @app.route('/')

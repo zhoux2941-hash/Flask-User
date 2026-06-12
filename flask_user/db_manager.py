@@ -4,6 +4,8 @@
 # Author: Ling Thio <ling.thio@gmail.com>
 # Copyright (c) 2013 Ling Thio
 
+from datetime import datetime
+
 from .db_adapters import PynamoDbAdapter, DynamoDbAdapter, MongoDbAdapter, SQLDbAdapter
 from flask_user import current_user, ConfigError
 
@@ -185,6 +187,12 @@ class DBManager(object):
     def get_user_invitation_by_id(self, id):
         """Retrieve a UserInvitation object by ID."""
         return self.db_adapter.get_object(self.UserInvitationClass, id=id)
+
+    def mark_invitation_accepted(self, user_invitation):
+        """Mark a UserInvitation as accepted (consumed), so it cannot be reused."""
+        if hasattr(user_invitation, 'accepted_at'):
+            user_invitation.accepted_at = datetime.utcnow()
+            self.db_adapter.save_object(user_invitation)
 
     def get_user_roles(self, user):
         """Retrieve a list of user role names.
