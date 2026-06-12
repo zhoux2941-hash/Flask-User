@@ -1,5 +1,6 @@
 import datetime
 
+import pytest
 from flask import url_for
 
 from .utils import utils_prepare_user
@@ -234,6 +235,18 @@ def test_invite_user_view(app, client):
     user_invitation = db_adapter.find_first_object(UserInvitation, email='inviteduser@example.com')
     assert user_invitation
 
+    # If the invite email fails to send, the new invitation must be cleaned up
+    original_send = um.email_manager.send_invite_user_email
+    def _raise_send(*args, **kwargs):
+        raise RuntimeError('simulated invite email failure')
+    um.email_manager.send_invite_user_email = _raise_send
+    try:
+        with pytest.raises(Exception):
+            client.client.post(url, data=dict(email='invitefail@example.com'))
+    finally:
+        um.email_manager.send_invite_user_email = original_send
+    assert db_adapter.find_first_object(UserInvitation, email='invitefail@example.com') is None
+
 def test_register_view(app, client):
     user = utils_prepare_user(app)
 
@@ -270,6 +283,15 @@ def test_register_view(app, client):
     url = url_for('user.register', token=token)
     client.post_valid_form(url, email=user_invitation.email, password='Password1')
 
+    # The invitation is now consumed; its link must not be reusable
+    consumed = db_manager.get_user_invitation_by_id(user_invitation.id)
+    assert consumed.accepted_at is not None
+    # GET the consumed link -> rejected
+    client.get_invalid_page(url, 'already been used')
+    # POST the consumed link with a *different* email -> rejected, no account created
+    client.post_invalid_form(url, 'already been used', email='attacker@example.com', password='Password1')
+    assert db_adapter.find_first_object(db_manager.UserClass, email='attacker@example.com') is None
+
     # POST with USER_ENABLE_CONFIRM_EMAIL=True
     um.USER_REQUIRE_INVITATION = False
     um.USER_ENABLE_CONFIRM_EMAIL = True
@@ -286,6 +308,101 @@ def test_register_view(app, client):
     um.USER_AUTO_LOGIN_AFTER_REGISTER = True
     url = url_for('user.register', reg_next='/')
     client.post_valid_form(url, email='register3@example.com', password='Password1')
+
+def test_register_invitation_send_failure(app, client):
+    """A failed 'registered' email must roll back the consumed invitation so the link can be retried."""
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    User = db_manager.UserClass
+    UserInvitation = db_manager.UserInvitationClass
+
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_SEND_REGISTERED_EMAIL = True
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_ENABLE_CONFIRM_EMAIL = False
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = False
+
+    # Create a fresh, unconsumed invitation and its registration link
+    invitation = UserInvitation(email='sendfail@example.com', invited_by_user=user)
+    db_adapter.add_object(invitation)
+    db_adapter.commit()
+    token = um.token_manager.generate_token(invitation.id)
+    url = url_for('user.register', token=token)
+
+    # Simulate the 'registered' email failing to send during registration
+    original_send = um.email_manager.send_registered_email
+    def _raise_send(*args, **kwargs):
+        raise RuntimeError('simulated registered email failure')
+    um.email_manager.send_registered_email = _raise_send
+    try:
+        with pytest.raises(Exception):
+            client.client.post(url, data=dict(email='sendfail@example.com', password='Password1'))
+    finally:
+        um.email_manager.send_registered_email = original_send
+
+    # The failed registration is fully rolled back: no user, invitation un-consumed
+    assert db_adapter.find_first_object(User, email='sendfail@example.com') is None
+    refreshed = db_manager.get_user_invitation_by_id(invitation.id)
+    assert refreshed is not None
+    assert refreshed.accepted_at is None
+
+    # Retrying the same link now succeeds and consumes the invitation
+    client.post_valid_form(url, email='sendfail@example.com', password='Password1')
+    assert db_adapter.find_first_object(User, email='sendfail@example.com') is not None
+    refreshed = db_manager.get_user_invitation_by_id(invitation.id)
+    assert refreshed.accepted_at is not None
+
+def test_invitation_email_link_single_use(app, client):
+    """The link contained in the actual invite email registers an account exactly once."""
+    import re
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    User = db_manager.UserClass
+    UserInvitation = db_manager.UserInvitationClass
+
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_ENABLE_CONFIRM_EMAIL = False
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = False
+
+    invitation = UserInvitation(email='linkuser@example.com', invited_by_user=user)
+    db_adapter.add_object(invitation)
+    db_adapter.commit()
+
+    # Capture the registration link that the invite email actually generates
+    captured = {}
+    original_send = um.email_adapter.send_email_message
+    def _capture(recipient, subject, html_message, text_message, sender_email, sender_name):
+        captured['body'] = (text_message or '') + (html_message or '')
+    um.email_adapter.send_email_message = _capture
+    try:
+        um.email_manager.send_invite_user_email(user, invitation)
+    finally:
+        um.email_adapter.send_email_message = original_send
+
+    match = re.search(r'token=([A-Za-z0-9_.\-]+)', captured.get('body', ''))
+    assert match, 'invite email did not contain a registration token'
+    url = url_for('user.register', token=match.group(1))
+
+    # The generated link works exactly once
+    client.post_valid_form(url, email='linkuser@example.com', password='Password1')
+    assert db_adapter.find_first_object(User, email='linkuser@example.com') is not None
+
+    # Reusing the same generated link is rejected and creates no second account
+    client.post_invalid_form(url, 'already been used', email='other@example.com', password='Password1')
+    assert db_adapter.find_first_object(User, email='other@example.com') is None
 
 def test_resend_email_confirmation_view(app, client):
     user = utils_prepare_user(app)

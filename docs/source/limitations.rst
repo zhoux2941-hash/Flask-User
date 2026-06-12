@@ -66,6 +66,7 @@ The following data-model property names are fixed::
     UserInvitation.id                  # optional
     UserInvitation.email               # optional
     UserInvitation.invited_by_user_id  # optional
+    UserInvitation.accepted_at         # optional; set when the invitation is consumed (disables reuse)
 
 
 If you have existing code, and are unable to globally change a fixed property name,

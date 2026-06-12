@@ -80,6 +80,9 @@ def create_app(test_config=None):                   # For automated tests
         email = db.Column(db.String(255, collation='NOCASE'), nullable=False)
         # save the user of the invitee
         invited_by_user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+        # Set when the invitation has been consumed (an account was registered from it).
+        # A non-NULL value means the invitation/link can no longer be used.
+        accepted_at = db.Column(db.DateTime(), nullable=True)
 
     # Create all database tables
     db.create_all()

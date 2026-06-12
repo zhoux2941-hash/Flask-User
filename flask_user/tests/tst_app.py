@@ -102,6 +102,9 @@ if ORM_type=='SQLAlchemy':
         invited_by_user = db.relationship('User', uselist=False)
         # token used for registration page to identify user registering
         token = db.Column(db.String(100), nullable=False, server_default='')
+        # Set when the invitation has been consumed (an account was registered from it).
+        # A non-NULL value means the invitation/link can no longer be used.
+        accepted_at = db.Column(db.DateTime(), nullable=True)
 
     # Define the Role data-model
     class Role(db.Model):

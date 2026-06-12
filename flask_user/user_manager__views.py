@@ -454,6 +454,12 @@ class UserManager__Views(object):
                 flash("Invalid invitation token", "error")
                 return redirect(url_for('user.login'))
 
+            # An invitation can only be used once: reject it once it has been
+            # consumed by a successful registration.
+            if user_invitation.accepted_at:
+                flash("This invitation has already been used to register an account.", "error")
+                return redirect(url_for('user.login'))
+
             register_form.invite_token.data = invite_token
 
         if request.method != 'POST':
@@ -480,6 +486,10 @@ class UserManager__Views(object):
                 if user_invitation.email.lower() == register_form.email.data.lower():
                     user_email.email_confirmed_at=datetime.utcnow()
                     request_email_confirmation = False
+                # Mark the invitation as consumed so its link cannot be reused.
+                # Saved in the same commit as the new User so the two stay consistent.
+                user_invitation.accepted_at = datetime.utcnow()
+                self.db_manager.save_object(user_invitation)
 
             self.db_manager.save_user_and_user_email(user, user_email)
             self.db_manager.commit()
@@ -492,6 +502,11 @@ class UserManager__Views(object):
                 except Exception as e:
                     # delete new User object if send  fails
                     self.db_manager.delete_object(user)
+                    # Roll back the invitation consumption so a transient email
+                    # failure doesn't permanently burn the invitee's link.
+                    if user_invitation:
+                        user_invitation.accepted_at = None
+                        self.db_manager.save_object(user_invitation)
                     self.db_manager.commit()
                     raise
 
