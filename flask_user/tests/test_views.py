@@ -287,6 +287,111 @@ def test_register_view(app, client):
     url = url_for('user.register', reg_next='/')
     client.post_valid_form(url, email='register3@example.com', password='Password1')
 
+
+def test_register_view_invitation_email_binding(app, client):
+    """Test that an invitation token can only be used to register the invited email,
+    and that the invitation is consumed (deleted) after a successful registration.
+    """
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_SEND_REGISTERED_EMAIL = False
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_ENABLE_CONFIRM_EMAIL = False
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = False
+
+    UserInvitation = db_manager.UserInvitationClass
+
+    # --- Test 1: POST with wrong email should be rejected ---
+    invitation_wrong = UserInvitation(email='wrongtest_binding@example.com', invited_by_user=user)
+    db_adapter.add_object(invitation_wrong)
+    db_adapter.commit()
+
+    token_wrong = um.token_manager.generate_token(invitation_wrong.id)
+    url = url_for('user.register', token=token_wrong)
+
+    # POST with an email that does NOT match the invitation
+    client.post_invalid_form(
+        url,
+        'This invitation was sent to a different email address',
+        email='different_user_binding@example.com',
+        password='Password1',
+    )
+
+    # The invitation should still exist (not consumed because registration failed)
+    assert db_adapter.find_first_object(UserInvitation, email='wrongtest_binding@example.com') is not None
+
+    # Clean up: register with the correct email so the invitation gets consumed
+    url = url_for('user.register', token=token_wrong)
+    client.post_valid_form(url, email='wrongtest_binding@example.com', password='Password1')
+
+    # --- Test 2: Token reuse after consumption should fail ---
+    # The invitation should have been deleted
+    assert db_adapter.find_first_object(UserInvitation, email='wrongtest_binding@example.com') is None
+
+    # Reusing the same token should fail
+    url = url_for('user.register', token=token_wrong)
+    client.get_invalid_page(url, 'Invalid invitation token')
+
+
+def test_register_view_invitation_email_binding_with_username(app, client):
+    """Test invitation email binding when USER_ENABLE_USERNAME=True.
+    The email field is a secondary field (username is primary), and must still
+    match the invitation.
+    """
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+
+    um.USER_ENABLE_USERNAME = True
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_SEND_REGISTERED_EMAIL = False
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_ENABLE_CONFIRM_EMAIL = False
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = False
+
+    UserInvitation = db_manager.UserInvitationClass
+
+    invitation = UserInvitation(email='invite_binding_test@example.com', invited_by_user=user)
+    db_adapter.add_object(invitation)
+    db_adapter.commit()
+
+    token = um.token_manager.generate_token(invitation.id)
+    url = url_for('user.register', token=token)
+
+    # POST with username and WRONG email should be rejected
+    client.post_invalid_form(
+        url,
+        'This invitation was sent to a different email address',
+        username='invitebindinguser',
+        email='wrong_email2@example.com',
+        password='Password1',
+    )
+
+    # POST with username and CORRECT email should succeed
+    url = url_for('user.register', token=token)
+    client.post_valid_form(
+        url,
+        username='invitebindinguser',
+        email='invite_binding_test@example.com',
+        password='Password1',
+    )
+
+    # Invitation should be consumed
+    assert db_adapter.find_first_object(UserInvitation, email='invite_binding_test@example.com') is None
+
+
 def test_resend_email_confirmation_view(app, client):
     user = utils_prepare_user(app)
 

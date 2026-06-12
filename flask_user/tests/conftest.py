@@ -15,12 +15,16 @@ def app(request):
         SERVER_NAME='localhost'  # Enable url_for() without request context
     )
 
-    # Create app with test settings
-    init_app(the_app, test_config)
+    # Apply config BEFORE pushing the app context so that the URL adapter
+    # is correctly initialised (Flask >= 2.2 requires SERVER_NAME at context
+    # creation time for url_for outside of a request).
+    the_app.config.update(test_config)
 
-    # Establish an application context before running the tests.
     ctx = the_app.app_context()
     ctx.push()
+
+    # Create app with test settings (reads local_settings, creates db, etc.)
+    init_app(the_app, test_config)
 
     def teardown():
         ctx.pop()

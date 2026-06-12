@@ -464,6 +464,19 @@ class UserManager__Views(object):
 
         # Process valid POST
         if request.method == 'POST' and register_form.validate():
+
+            # Enforce that the registration email matches the invited email.
+            # This prevents a token issued for email-A from being used to
+            # register email-B.  When USER_ENABLE_EMAIL is False the email
+            # field has been removed by RegisterForm.validate(), so we skip
+            # the check (invitations are not meaningful without email anyway).
+            if user_invitation:
+                form_email = getattr(register_form, 'email', None)
+                if form_email is not None and form_email.data:
+                    if user_invitation.email.lower() != form_email.data.lower():
+                        flash(_('This invitation was sent to a different email address.'), 'error')
+                        return redirect(url_for('user.register', token=invite_token))
+
             user = self.db_manager.add_user()
             register_form.populate_obj(user)
             user_email = self.db_manager.add_user_email(user=user, is_primary=True)
@@ -474,8 +487,9 @@ class UserManager__Views(object):
 
             # Email confirmation depends on the USER_ENABLE_CONFIRM_EMAIL setting
             request_email_confirmation = self.USER_ENABLE_CONFIRM_EMAIL
-            # Users that register through an invitation, can skip this process
-            # but only when they register with an email that matches their invitation.
+            # Users that register through an invitation can skip email confirmation
+            # because the server-side check above guarantees the registration email
+            # matches the invited email.
             if user_invitation:
                 if user_invitation.email.lower() == register_form.email.data.lower():
                     user_email.email_confirmed_at=datetime.utcnow()
@@ -483,6 +497,16 @@ class UserManager__Views(object):
 
             self.db_manager.save_user_and_user_email(user, user_email)
             self.db_manager.commit()
+
+            # Consume the invitation so the token cannot be reused.
+            if user_invitation:
+                # Set accepted_at for audit trail if the model has the column
+                if hasattr(user_invitation, 'accepted_at'):
+                    user_invitation.accepted_at = datetime.utcnow()
+                    self.db_manager.save_object(user_invitation)
+                # Delete the invitation record to prevent token reuse
+                self.db_manager.delete_object(user_invitation)
+                self.db_manager.commit()
 
             # Send 'registered' email and delete new User object if send fails
             if self.USER_SEND_REGISTERED_EMAIL:
@@ -520,7 +544,8 @@ class UserManager__Views(object):
         return render_template(self.USER_REGISTER_TEMPLATE,
                       form=register_form,
                       login_form=login_form,
-                      register_form=register_form)
+                      register_form=register_form,
+                      user_invitation=user_invitation)
 
 
     def resend_email_confirmation_view(self):
