@@ -24,6 +24,12 @@ user_changed_password = _signals.signal('user.user_changed_password')
 # Sent when a user changed their username
 user_changed_username = _signals.signal('user.user_changed_username')
 
+# Sent when a user deactivated their own account
+user_deactivated_account = _signals.signal('user.user_deactivated_account')
+
+# Sent when a user reactivated their account via a recovery link
+user_reactivated_account = _signals.signal('user.user_reactivated_account')
+
 # Sent when a user confirmed their email
 user_confirmed_email = _signals.signal('user.user_confirmed_email')
 

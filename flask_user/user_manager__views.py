@@ -160,6 +160,87 @@ class UserManager__Views(object):
         return render_template(self.USER_CHANGE_USERNAME_TEMPLATE, form=form)
 
 
+    @login_required
+    def deactivate_account_view(self):
+        """ Prompt for the current password and deactivate (disable) the user's own account."""
+
+        # Initialize form
+        form = self.DeactivateAccountFormClass(request.form)
+
+        # Process valid POST
+        if request.method == 'POST' and form.validate():
+
+            # Resolve the concrete user object before we log them out
+            user = current_user._get_current_object()
+
+            # Disable the account
+            user.active = False
+            self.db_manager.save_object(user)
+            self.db_manager.commit()
+
+            # Send the 'account deactivated' email, containing a reactivation link
+            if self.USER_ENABLE_EMAIL and self.USER_SEND_DEACTIVATED_ACCOUNT_EMAIL:
+                self.email_manager.send_account_deactivated_email(user)
+
+            # Send deactivated_account signal
+            signals.user_deactivated_account.send(current_app._get_current_object(), user=user)
+
+            # Sign the user out of their now-disabled account
+            logout_user()
+
+            # Flash a system message
+            flash(_('Your account has been deactivated. Check your email for a link to reactivate it.'), 'success')
+
+            # Redirect to 'next' URL
+            safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_DEACTIVATE_ACCOUNT_ENDPOINT)
+            return redirect(safe_next_url)
+
+        # Render form
+        self.prepare_domain_translations()
+        return render_template(self.USER_DEACTIVATE_ACCOUNT_TEMPLATE, form=form)
+
+
+    def reactivate_account_view(self, token):
+        """ Verify the reactivation token and re-enable (reactivate) the user's account."""
+
+        # Sign out any currently logged-in user
+        if self.call_or_get(current_user.is_authenticated):
+            logout_user()
+
+        # Verify token
+        data_items = self.token_manager.verify_token(
+            token,
+            self.USER_REACTIVATE_ACCOUNT_EXPIRATION)
+
+        # Retrieve User by user ID
+        user = None
+        if data_items:
+            user_id = data_items[0]
+            user = self.db_manager.get_user_by_id(user_id)
+
+        if not user:
+            flash(_('Your reactivation token is invalid.'), 'error')
+            return redirect(url_for('user.login'))
+
+        # Re-enable the account
+        user.active = True
+        self.db_manager.save_object(user)
+        self.db_manager.commit()
+
+        # Send reactivated_account signal
+        signals.user_reactivated_account.send(current_app._get_current_object(), user=user)
+
+        # Flash a system message
+        flash(_('Your account has been reactivated.'), 'success')
+
+        # Auto-login after reactivation or redirect to the login page
+        safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_REACTIVATE_ACCOUNT_ENDPOINT)
+        if self.USER_AUTO_LOGIN_AFTER_REACTIVATE_ACCOUNT:
+            return self._do_login_user(user, safe_next_url)  # auto-login
+        else:
+            return redirect(url_for('user.login') + '?next=' + quote(safe_next_url))  # redirect to login page
+
+
     def confirm_email_view(self, token):
         """ Verify email confirmation token and activate the user account."""
         # Verify token

@@ -344,6 +344,65 @@ def test_reset_password_view(app, client):
     db_adapter.commit()
 
 
+def test_deactivate_account_view(app, client):
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+
+    um.USER_ENABLE_USERNAME = True
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_DEACTIVATE_ACCOUNT = True
+    um.USER_SEND_DEACTIVATED_ACCOUNT_EMAIL = True
+
+    # Establish a logged-in session (the client is session-scoped)
+    client.login(username=user.username, password='Password1')
+
+    # GET the deactivate-account page
+    url = url_for('user.deactivate_account')
+    client.get_valid_page(url)
+
+    # POST with an incorrect password -> form is re-rendered with a field error
+    client.post_invalid_form(url, 'Password is incorrect', password='WrongPassword1')
+    assert user.active == True
+
+    # POST with the correct password -> account is deactivated and the user is signed out
+    client.post_valid_form(url, password='Password1')
+    assert user.active == False
+
+    # A deactivated (inactive) user can no longer log in
+    client.post_invalid_form(
+        url_for('user.login'),
+        'Your account has not been enabled.',
+        username=user.username, password='Password1')
+
+    # --- Reactivation via the emailed recovery token ---
+
+    # GET with an invalid token
+    url = url_for('user.reactivate_account', token='INVALID_TOKEN')
+    client.get_invalid_page(url, 'Your reactivation token is invalid.')
+    assert user.active == False
+
+    # GET with a valid token, with USER_AUTO_LOGIN_AFTER_REACTIVATE_ACCOUNT=False
+    um.USER_AUTO_LOGIN_AFTER_REACTIVATE_ACCOUNT = False
+    token = um.generate_token(user.id)
+    url = url_for('user.reactivate_account', token=token)
+    client.get_valid_page(url)
+    assert user.active == True
+
+    # Deactivate again to exercise the auto-login path
+    user.active = False
+    db_adapter.commit()
+
+    # GET with a valid token, with USER_AUTO_LOGIN_AFTER_REACTIVATE_ACCOUNT=True
+    um.USER_AUTO_LOGIN_AFTER_REACTIVATE_ACCOUNT = True
+    token = um.generate_token(user.id)
+    url = url_for('user.reactivate_account', token=token)
+    client.get_valid_page(url)
+    assert user.active == True
+
+
 # NB: This test MUST be the LAST function in this file
 def test_logout_view(app, client):
     # Submit form and verify that response has no errors

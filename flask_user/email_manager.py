@@ -75,6 +75,29 @@ class EmailManager(object):
             self.user_manager.USER_PASSWORD_CHANGED_EMAIL_TEMPLATE,
         )
 
+    def send_account_deactivated_email(self, user):
+        """Send the 'account deactivated' email, containing a reactivation (recovery) link."""
+
+        # Verify config settings
+        if not self.user_manager.USER_ENABLE_EMAIL: return
+        if not self.user_manager.USER_SEND_DEACTIVATED_ACCOUNT_EMAIL: return
+
+        # Notification emails are sent to the user's primary email address
+        user_or_user_email_object = self.user_manager.db_manager.get_primary_user_email_object(user)
+        email = user_or_user_email_object.email
+
+        # Generate a reactivate_account_link
+        token = self.user_manager.generate_token(user.id)
+        reactivate_account_link = url_for('user.reactivate_account', token=token, _external=True)
+
+        # Render email from templates and send it via the configured EmailAdapter
+        self._render_and_send_email(
+            email,
+            user,
+            self.user_manager.USER_ACCOUNT_DEACTIVATED_EMAIL_TEMPLATE,
+            reactivate_account_link=reactivate_account_link,
+        )
+
     def send_reset_password_email(self, user, user_email):
         """Send the 'reset password' email."""
 

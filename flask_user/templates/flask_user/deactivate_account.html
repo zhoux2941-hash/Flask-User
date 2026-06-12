@@ -1,0 +1,15 @@
+{% extends 'flask_user/_authorized_base.html' %}
+
+{% block content %}
+{% from "flask_user/_macros.html" import render_field, render_submit_field %}
+<h1>{%trans%}Deactivate my account{%endtrans%}</h1>
+
+<p>{%trans%}Deactivating your account will sign you out and disable it. We will email you a link that you can use to reactivate your account later.{%endtrans%}</p>
+
+<form action="" method="POST" class="form" role="form">
+    {{ form.hidden_tag() }}
+    {{ render_field(form.password, tabindex=10) }}
+    {{ render_submit_field(form.submit, tabindex=90) }}
+</form>
+
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends 'flask_user/emails/base_message.txt' %}
+
+{% block message %}
+Your account has been deactivated.
+
+If you change your mind, or if you did not request this, you can reactivate your account by clicking on the link below:
+    {{ reactivate_account_link }}
+
+If you intended to deactivate your account, you may safely ignore this email.
+
+{% endblock %}

@@ -168,6 +168,7 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
         self.AddEmailFormClass = forms.AddEmailForm
         self.ChangePasswordFormClass = forms.ChangePasswordForm
         self.ChangeUsernameFormClass = forms.ChangeUsernameForm
+        self.DeactivateAccountFormClass = forms.DeactivateAccountForm
         self.EditUserProfileFormClass = forms.EditUserProfileForm
         self.ForgotPasswordFormClass = forms.ForgotPasswordForm
         self.InviteUserFormClass = forms.InviteUserForm
@@ -359,6 +360,7 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
             self.USER_SEND_PASSWORD_CHANGED_EMAIL = False
             self.USER_SEND_REGISTERED_EMAIL = False
             self.USER_SEND_USERNAME_CHANGED_EMAIL = False
+            self.USER_SEND_DEACTIVATED_ACCOUNT_EMAIL = False
             self.USER_REQUIRE_INVITATION = False
 
         # Settings that depend on USER_ENABLE_USERNAME
@@ -388,6 +390,14 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
         def change_username_stub():
             if not self.USER_ENABLE_CHANGE_USERNAME: abort(404)
             return self.change_username_view()
+
+        def deactivate_account_stub():
+            if not self.USER_ENABLE_DEACTIVATE_ACCOUNT: abort(404)
+            return self.deactivate_account_view()
+
+        def reactivate_account_stub(token):
+            if not self.USER_ENABLE_DEACTIVATE_ACCOUNT: abort(404)
+            return self.reactivate_account_view(token)
 
         def confirm_email_stub(token):
             if not self.USER_ENABLE_CONFIRM_EMAIL: abort(404)
@@ -445,6 +455,9 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
                          methods=['GET', 'POST'])
         app.add_url_rule(self.USER_CHANGE_USERNAME_URL, 'user.change_username', change_username_stub,
                          methods=['GET', 'POST'])
+        app.add_url_rule(self.USER_DEACTIVATE_ACCOUNT_URL, 'user.deactivate_account', deactivate_account_stub,
+                         methods=['GET', 'POST'])
+        app.add_url_rule(self.USER_REACTIVATE_ACCOUNT_URL, 'user.reactivate_account', reactivate_account_stub)
         app.add_url_rule(self.USER_CONFIRM_EMAIL_URL, 'user.confirm_email', confirm_email_stub)
         app.add_url_rule(self.USER_EDIT_USER_PROFILE_URL, 'user.edit_user_profile', edit_user_profile_stub,
                          methods=['GET', 'POST'])
