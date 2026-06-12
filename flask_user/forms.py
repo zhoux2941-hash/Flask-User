@@ -165,69 +165,94 @@ class LoginForm(FlaskForm):
 
     def __init__(self, *args, **kwargs):
         super(LoginForm, self).__init__(*args, **kwargs)
-        user_manager =  current_app.user_manager
-        if user_manager.USER_ENABLE_USERNAME and user_manager.USER_ENABLE_EMAIL:
-            # Renamed 'Username' label to 'Username or Email'
+        user_manager = current_app.user_manager
+        self.login_mode = user_manager.USER_LOGIN_IDENTIFIER_MODE
+        self.user = None
+        self.user_email = None
+
+        # Adjust the identifier field label based on mode
+        if self.login_mode == 'username_or_email':
             self.username.label.text = _('Username or Email')
+        elif self.login_mode == 'email_only':
+            self.email.label.text = _('Email')
+        else:
+            self.username.label.text = _('Username')
+
+    @property
+    def login_identifier_field(self):
+        """Return the active identifier field (username or email) based on login_mode.
+
+        Templates and views should use this property instead of accessing
+        ``form.username`` or ``form.email`` directly, so that custom LoginForm
+        subclasses stay in sync with the configured login mode.
+        """
+        if self.login_mode == 'email_only':
+            return self.email
+        return self.username
 
     def validate(self):
         # Remove fields depending on configuration
-        user_manager =  current_app.user_manager
-        if user_manager.USER_ENABLE_USERNAME:
-            delattr(self, 'email')
-        else:
+        if self.login_mode == 'email_only':
             delattr(self, 'username')
+        else:
+            delattr(self, 'email')
 
         # Validate field-validators
         if not super(LoginForm, self).validate():
             return False
 
-        # Find user by username and/or email
+        # Find user by username and/or email based on login mode
+        user_manager = current_app.user_manager
         user = None
         user_email = None
-        if user_manager.USER_ENABLE_USERNAME:
-            # Find user by username
+
+        if self.login_mode == 'username_only':
             user = user_manager.db_manager.find_user_by_username(self.username.data)
 
-            # Find user by email address (username field)
-            if not user and user_manager.USER_ENABLE_EMAIL:
-                user, user_email = user_manager.db_manager.get_user_and_user_email_by_email(self.username.data)
-
-        else:
-            # Find user by email address (email field)
+        elif self.login_mode == 'email_only':
             user, user_email = user_manager.db_manager.get_user_and_user_email_by_email(self.email.data)
+
+        else:  # username_or_email
+            # Try username lookup first, then fall back to email
+            user = user_manager.db_manager.find_user_by_username(self.username.data)
+            if not user:
+                user, user_email = user_manager.db_manager.get_user_and_user_email_by_email(self.username.data)
 
         # Handle successful authentication
         if user and user_manager.verify_password(self.password.data, user.password):
+            self.user = user
+            self.user_email = user_email
             return True                         # Successful authentication
 
         # Handle unsuccessful authentication
-        # Email, Username or Email/Username depending on settings
-        if user_manager.USER_ENABLE_USERNAME and user_manager.USER_ENABLE_EMAIL:
-            username_or_email_field = self.username
-            username_or_email_text = (_('Username/Email'))
-            show_does_not_exist = user_manager.USER_SHOW_EMAIL_DOES_NOT_EXIST or user_manager.USER_SHOW_USERNAME_DOES_NOT_EXIST
-        elif user_manager.USER_ENABLE_USERNAME:
-            username_or_email_field = self.username
-            username_or_email_text = (_('Username'))
+        # Determine field and label text based on login mode
+        if self.login_mode == 'username_or_email':
+            identifier_field = self.username
+            identifier_text = _('Username/Email')
+            show_does_not_exist = (
+                user_manager.USER_SHOW_EMAIL_DOES_NOT_EXIST
+                or user_manager.USER_SHOW_USERNAME_DOES_NOT_EXIST)
+        elif self.login_mode == 'username_only':
+            identifier_field = self.username
+            identifier_text = _('Username')
             show_does_not_exist = user_manager.USER_SHOW_USERNAME_DOES_NOT_EXIST
-        else:
-            username_or_email_field = self.email
-            username_or_email_text = (_('Email'))
+        else:  # email_only
+            identifier_field = self.email
+            identifier_text = _('Email')
             show_does_not_exist = user_manager.USER_SHOW_EMAIL_DOES_NOT_EXIST
 
         # Show 'username/email does not exist' or 'incorrect password' error message
         if show_does_not_exist:
             if not user:
-                message = _('%(username_or_email)s does not exist', username_or_email=username_or_email_text)
-                username_or_email_field.errors.append(message)
+                message = _('%(username_or_email)s does not exist', username_or_email=identifier_text)
+                identifier_field.errors.append(message)
             else:
                 self.password.errors.append(_('Incorrect Password'))
 
         # Always show 'incorrect username/email or password' error message for additional security
         else:
-            message = _('Incorrect %(username_or_email)s and/or Password', username_or_email=username_or_email_text)
-            username_or_email_field.errors.append(message)
+            message = _('Incorrect %(username_or_email)s and/or Password', username_or_email=identifier_text)
+            identifier_field.errors.append(message)
             self.password.errors.append(message)
 
         return False                                # Unsuccessful authentication

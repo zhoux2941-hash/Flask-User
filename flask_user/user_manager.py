@@ -338,6 +338,46 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
                 " USER_PASSLIB_CRYPTCONTEXT_SCHEMES=['something'] as soon as possible.")
             self.USER_PASSLIB_CRYPTCONTEXT_SCHEMES = [setting]
 
+        # Validate USER_LOGIN_IDENTIFIER_MODE
+        # -----------------------------------
+        valid_modes = ('username_only', 'email_only', 'username_or_email')
+
+        if self.USER_LOGIN_IDENTIFIER_MODE is None:
+            # Auto-derive from boolean flags for backward compatibility
+            if self.USER_ENABLE_USERNAME and self.USER_ENABLE_EMAIL:
+                self.USER_LOGIN_IDENTIFIER_MODE = 'username_or_email'
+            elif self.USER_ENABLE_USERNAME:
+                self.USER_LOGIN_IDENTIFIER_MODE = 'username_only'
+            elif self.USER_ENABLE_EMAIL:
+                self.USER_LOGIN_IDENTIFIER_MODE = 'email_only'
+            else:
+                raise ConfigError(
+                    'USER_LOGIN_IDENTIFIER_MODE cannot be determined because both '
+                    'USER_ENABLE_USERNAME and USER_ENABLE_EMAIL are False. '
+                    'Set USER_LOGIN_IDENTIFIER_MODE explicitly or enable at least one of them.')
+        else:
+            # Validate explicit value
+            if self.USER_LOGIN_IDENTIFIER_MODE not in valid_modes:
+                raise ConfigError(
+                    "USER_LOGIN_IDENTIFIER_MODE='%s' is not valid. "
+                    "Valid values are: %s."
+                    % (self.USER_LOGIN_IDENTIFIER_MODE, ', '.join("'%s'" % m for m in valid_modes)))
+
+            # Check consistency with boolean feature flags
+            mode = self.USER_LOGIN_IDENTIFIER_MODE
+            if mode == 'username_only' and not self.USER_ENABLE_USERNAME:
+                raise ConfigError(
+                    "USER_LOGIN_IDENTIFIER_MODE='username_only' requires "
+                    "USER_ENABLE_USERNAME=True.")
+            if mode == 'email_only' and not self.USER_ENABLE_EMAIL:
+                raise ConfigError(
+                    "USER_LOGIN_IDENTIFIER_MODE='email_only' requires "
+                    "USER_ENABLE_EMAIL=True.")
+            if mode == 'username_or_email' and not (self.USER_ENABLE_USERNAME and self.USER_ENABLE_EMAIL):
+                raise ConfigError(
+                    "USER_LOGIN_IDENTIFIER_MODE='username_or_email' requires "
+                    "both USER_ENABLE_USERNAME=True and USER_ENABLE_EMAIL=True.")
+
         # Check that USER_EMAIL_SENDER_EMAIL is set when USER_ENABLE_EMAIL is True
         if not self.USER_EMAIL_SENDER_EMAIL and self.USER_ENABLE_EMAIL:
             raise ConfigError(

@@ -63,67 +63,68 @@ def test_decorators(app, request):
         assert roles_accepted_without() != 'view'
         assert roles_required_without() != 'view'
 
-        # Test decorators with a logged in user without a confirmed email
-        login_user(user)
-        assert login_required_view() != 'view'
-        assert roles_accepted_view() != 'view'
-        assert roles_required_view() != 'view'
-        assert without_view() == 'view'
-        assert login_required_without() == 'view'
+        try:
+            # Test decorators with a logged in user without a confirmed email
+            login_user(user)
+            assert login_required_view() != 'view'
+            assert roles_accepted_view() != 'view'
+            assert roles_required_view() != 'view'
+            assert without_view() == 'view'
+            assert login_required_without() == 'view'
 
-        user.roles = []
-        assert roles_accepted_view() != 'view'
-        assert roles_required_view() != 'view'
-        assert roles_accepted_without() != 'view'
-        assert roles_required_without() != 'view'
+            user.roles = []
+            assert roles_accepted_view() != 'view'
+            assert roles_required_view() != 'view'
+            assert roles_accepted_without() != 'view'
+            assert roles_required_without() != 'view'
 
-        user.roles = [role_a]
-        assert roles_accepted_view() != 'view'
-        assert roles_required_view() != 'view'
-        assert roles_accepted_without() == 'view'
-        assert roles_required_without() != 'view'
+            user.roles = [role_a]
+            assert roles_accepted_view() != 'view'
+            assert roles_required_view() != 'view'
+            assert roles_accepted_without() == 'view'
+            assert roles_required_without() != 'view'
 
-        user.roles = [role_b]
-        assert roles_accepted_view() != 'view'
-        assert roles_required_view() != 'view'
-        assert roles_accepted_without() == 'view'
-        assert roles_required_without() != 'view'
+            user.roles = [role_b]
+            assert roles_accepted_view() != 'view'
+            assert roles_required_view() != 'view'
+            assert roles_accepted_without() == 'view'
+            assert roles_required_without() != 'view'
 
-        user.roles = [role_a, role_b]
-        assert roles_accepted_view() != 'view'
-        assert roles_required_view() != 'view'
-        assert roles_accepted_without() == 'view'
-        assert roles_required_without() == 'view'
+            user.roles = [role_a, role_b]
+            assert roles_accepted_view() != 'view'
+            assert roles_required_view() != 'view'
+            assert roles_accepted_without() == 'view'
+            assert roles_required_without() == 'view'
 
-        # Test decorators with a logged in user with a confirmed email
-        user.email_confirmed_at = datetime.datetime.utcnow()
-        assert login_required_view() == 'view'
-        assert without_view() == 'view'
-        assert login_required_without() == 'view'
+            # Test decorators with a logged in user with a confirmed email
+            user.email_confirmed_at = datetime.datetime.utcnow()
+            assert login_required_view() == 'view'
+            assert without_view() == 'view'
+            assert login_required_without() == 'view'
 
-        user.roles = []
-        assert roles_accepted_view() != 'view'
-        assert roles_required_view() != 'view'
-        assert roles_accepted_without() != 'view'
-        assert roles_required_without() != 'view'
+            user.roles = []
+            assert roles_accepted_view() != 'view'
+            assert roles_required_view() != 'view'
+            assert roles_accepted_without() != 'view'
+            assert roles_required_without() != 'view'
 
-        user.roles = [role_a]
-        assert roles_accepted_view() == 'view'
-        assert roles_required_view() != 'view'
-        assert roles_accepted_without() == 'view'
-        assert roles_required_without() != 'view'
+            user.roles = [role_a]
+            assert roles_accepted_view() == 'view'
+            assert roles_required_view() != 'view'
+            assert roles_accepted_without() == 'view'
+            assert roles_required_without() != 'view'
 
-        user.roles = [role_b]
-        assert roles_accepted_view() == 'view'
-        assert roles_required_view() != 'view'
-        assert roles_accepted_without() == 'view'
-        assert roles_required_without() != 'view'
+            user.roles = [role_b]
+            assert roles_accepted_view() == 'view'
+            assert roles_required_view() != 'view'
+            assert roles_accepted_without() == 'view'
+            assert roles_required_without() != 'view'
 
-        user.roles = [role_a, role_b]
-        assert roles_accepted_view() == 'view'
-        assert roles_required_view() == 'view'
-        assert roles_accepted_without() == 'view'
-        assert roles_required_without() == 'view'
-
-        logout_user()
+            user.roles = [role_a, role_b]
+            assert roles_accepted_view() == 'view'
+            assert roles_required_view() == 'view'
+            assert roles_accepted_without() == 'view'
+            assert roles_required_without() == 'view'
+        finally:
+            logout_user()
 

@@ -71,6 +71,25 @@ We recommend resolving these warning messages by renaming the following settings
            & USER_EMAIL_SENDER_EMAIL = info@example.com
 
 
+USER\_LOGIN\_IDENTIFIER\_MODE
+-----------------------------
+The login identifier mode was previously determined implicitly by the combination
+of ``USER_ENABLE_USERNAME`` and ``USER_ENABLE_EMAIL``. You can now make this
+explicit with the new ``USER_LOGIN_IDENTIFIER_MODE`` setting::
+
+    # Login with username only (default when USER_ENABLE_USERNAME=True, USER_ENABLE_EMAIL=False)
+    USER_LOGIN_IDENTIFIER_MODE = 'username_only'
+
+    # Login with email only (default when USER_ENABLE_USERNAME=False, USER_ENABLE_EMAIL=True)
+    USER_LOGIN_IDENTIFIER_MODE = 'email_only'
+
+    # Login with username or email (default when both are True)
+    USER_LOGIN_IDENTIFIER_MODE = 'username_or_email'
+
+When ``USER_LOGIN_IDENTIFIER_MODE`` is not set (the default), it is automatically
+derived from the boolean flags, so existing applications continue to work unchanged.
+
+
 User.email_confirmed_at property
 --------------------------------
 We renamed the ``User.confirmed_at`` property to ``User.email_confirmed_at``

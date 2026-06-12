@@ -21,6 +21,7 @@ def test_login_view(app, client):
     db_adapter.commit()
     um.USER_ENABLE_USERNAME = True
     um.USER_ENABLE_EMAIL = True
+    um.USER_LOGIN_IDENTIFIER_MODE = 'username_or_email'
     client.post_invalid_form(url, 'Your account has not been enabled.', username=user.username, password='Password1')
     user.active = True
     db_adapter.commit()
@@ -36,18 +37,21 @@ def test_login_view(app, client):
     # POST with username
     um.USER_ENABLE_USERNAME = True
     um.USER_ENABLE_EMAIL = True
+    um.USER_LOGIN_IDENTIFIER_MODE = 'username_or_email'
     client.post_valid_form(url, username=user.username, password='Password1')
     client.post_valid_form(url_for('user.logout'))
 
     # POST with email through username field
     um.USER_ENABLE_USERNAME = True
     um.USER_ENABLE_EMAIL = True
+    um.USER_LOGIN_IDENTIFIER_MODE = 'username_or_email'
     client.post_valid_form(url, username=user.email, password='Password1')
     client.post_valid_form(url_for('user.logout'))
 
     # POST with email through email field
     um.USER_ENABLE_USERNAME = False
     um.USER_ENABLE_EMAIL = True
+    um.USER_LOGIN_IDENTIFIER_MODE = 'email_only'
     client.post_valid_form(url, email=user.email, password='Password1')
 
 def test_change_password_view(app, client):

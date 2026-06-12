@@ -16,11 +16,13 @@ def app(request):
     )
 
     # Create app with test settings
-    init_app(the_app, test_config)
-
-    # Establish an application context before running the tests.
+    # Load test config first so SERVER_NAME is set before pushing the context
+    # (Flask needs SERVER_NAME to build URLs outside a request context).
+    if test_config:
+        the_app.config.update(test_config)
     ctx = the_app.app_context()
     ctx.push()
+    init_app(the_app, test_config=None)
 
     def teardown():
         ctx.pop()

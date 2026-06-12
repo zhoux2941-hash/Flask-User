@@ -26,6 +26,15 @@ class UserManager__Settings(object):
     #: | Allow users to login and register with a username
     USER_ENABLE_USERNAME = True
 
+    #: | Controls how users identify themselves on the login form.
+    #: | Valid values: 'username_only', 'email_only', 'username_or_email'.
+    #: | When None (default), automatically derived from USER_ENABLE_USERNAME
+    #: | and USER_ENABLE_EMAIL for backward compatibility:
+    #: |   - both True  -> 'username_or_email'
+    #: |   - username only True -> 'username_only'
+    #: |   - email only True -> 'email_only'
+    USER_LOGIN_IDENTIFIER_MODE = None
+
     #: | Allow users to change their username.
     #: | Depends on USER_ENABLE_USERNAME=True.
     USER_ENABLE_CHANGE_USERNAME = True

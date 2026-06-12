@@ -13,6 +13,9 @@ Flask-User default features and settings can overridden through the app config::
     USER_ENABLE_EMAIL = True
     USER_ENABLE_USERNAME = False
 
+    # Control which field is shown on the login form
+    USER_LOGIN_IDENTIFIER_MODE = 'email_only'  # or 'username_only' or 'username_or_email'
+
 Flask-User settings
 -------------------
 
