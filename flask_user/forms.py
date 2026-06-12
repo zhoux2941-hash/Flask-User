@@ -237,6 +237,11 @@ class RegisterForm(FlaskForm):
     """Register new user form."""
     password_validator_added = False
 
+    # When a user registers through an invitation, the view attaches the
+    # (token-verified) UserInvitation object here so that validate() can enforce
+    # that the registration email matches the invited email address.
+    user_invitation = None
+
     next = HiddenField()        # for login_or_register.html
     reg_next = HiddenField()    # for register.html
 
@@ -284,6 +289,16 @@ class RegisterForm(FlaskForm):
         # Validate field-validators
         if not super(RegisterForm, self).validate():
             return False
+        # Enforce that an invited user registers with the invited email address.
+        # This binds an invitation token to a single email address, so a token
+        # issued for one address can not be used to register a different one.
+        # Only applies when an email field is present (USER_ENABLE_EMAIL=True);
+        # in username-only mode there is no email to bind the invitation to.
+        if self.user_invitation and hasattr(self, 'email'):
+            if self.email.data.lower() != self.user_invitation.email.lower():
+                self.email.errors.append(
+                    _('You can only register with the email address to which the invitation was sent.'))
+                return False
         # All is well
         return True
 

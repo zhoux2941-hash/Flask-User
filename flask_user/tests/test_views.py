@@ -287,6 +287,61 @@ def test_register_view(app, client):
     url = url_for('user.register', reg_next='/')
     client.post_valid_form(url, email='register3@example.com', password='Password1')
 
+def test_register_view_invitation_email_must_match(app, client):
+    # An invitation token must only be usable to register the exact email address
+    # it was issued for: a token issued for invitee A may not register attacker B.
+    user = utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    UserInvitation = db_manager.UserInvitationClass
+
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_ENABLE_INVITE_USER = True
+    um.USER_SEND_REGISTERED_EMAIL = True
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = True
+    um.USER_ENABLE_CONFIRM_EMAIL = False
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = False
+
+    invited_email = 'invitee_a@example.com'
+    attacker_email = 'attacker_b@example.com'
+
+    # Create an invitation for invitee A and generate its registration token
+    user_invitation = UserInvitation(email=invited_email, invited_by_user=user)
+    db_adapter.add_object(user_invitation)
+    db_adapter.commit()
+    token = um.token_manager.generate_token(user_invitation.id)
+    url = url_for('user.register', token=token)
+
+    # POST: token issued for A, but registering B -> must be rejected
+    client.post_invalid_form(url, 'You can only register with the email address',
+            email=attacker_email, password='Password1')
+
+    # The attacker account must NOT have been created ...
+    attacker_user, attacker_user_email = db_manager.get_user_and_user_email_by_email(attacker_email)
+    assert attacker_user is None
+    # ... and the invitation must NOT have been consumed by the failed attempt.
+    assert db_adapter.find_first_object(UserInvitation, email=invited_email) is not None
+
+    # POST: token issued for A, registering A -> succeeds
+    client.post_valid_form(url, email=invited_email, password='Password1')
+
+    # The invited user is now registered ...
+    invited_user, invited_user_email = db_manager.get_user_and_user_email_by_email(invited_email)
+    assert invited_user is not None
+    # ... and the invitation has been consumed (deleted), so the token is now dead.
+    assert db_adapter.find_first_object(UserInvitation, email=invited_email) is None
+
+    # Reusing the (now consumed) token must no longer create another account
+    client.get_invalid_page(url, 'Invalid invitation token')
+
+    # Restore settings for subsequent tests
+    um.USER_REQUIRE_INVITATION = False
+    um.USER_AUTO_LOGIN_AFTER_REGISTER = True
+
 def test_resend_email_confirmation_view(app, client):
     user = utils_prepare_user(app)
 

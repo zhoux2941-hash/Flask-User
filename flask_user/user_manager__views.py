@@ -456,6 +456,11 @@ class UserManager__Views(object):
 
             register_form.invite_token.data = invite_token
 
+        # Make the token-verified invitation available to the registration form,
+        # so that RegisterForm.validate() can enforce that the registration email
+        # matches the invited email address.
+        register_form.user_invitation = user_invitation
+
         if request.method != 'POST':
             login_form.next.data = register_form.next.data = safe_next_url
             login_form.reg_next.data = register_form.reg_next.data = safe_reg_next_url
@@ -474,12 +479,14 @@ class UserManager__Views(object):
 
             # Email confirmation depends on the USER_ENABLE_CONFIRM_EMAIL setting
             request_email_confirmation = self.USER_ENABLE_CONFIRM_EMAIL
-            # Users that register through an invitation, can skip this process
-            # but only when they register with an email that matches their invitation.
+            # Users who register through an invitation have already proven that
+            # they control the invited email address: RegisterForm.validate()
+            # rejects any registration whose email does not match the invitation.
+            # We can therefore mark the email as confirmed and skip the
+            # email-confirmation step for invited users.
             if user_invitation:
-                if user_invitation.email.lower() == register_form.email.data.lower():
-                    user_email.email_confirmed_at=datetime.utcnow()
-                    request_email_confirmation = False
+                user_email.email_confirmed_at = datetime.utcnow()
+                request_email_confirmation = False
 
             self.db_manager.save_user_and_user_email(user, user_email)
             self.db_manager.commit()
@@ -499,6 +506,12 @@ class UserManager__Views(object):
             signals.user_registered.send(current_app._get_current_object(),
                                          user=user,
                                          user_invitation=user_invitation)
+
+            # Consume the invitation now that registration has succeeded, so its
+            # token can no longer be used to register another account.
+            if user_invitation:
+                self.db_manager.delete_object(user_invitation)
+                self.db_manager.commit()
 
             # Redirect if USER_ENABLE_CONFIRM_EMAIL is set
             if self.USER_ENABLE_CONFIRM_EMAIL and request_email_confirmation:

@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls *.py)",
+      "Bash(python -m pytest flask_user/tests/test_views.py flask_user/tests/test_invalid_forms.py -q)",
+      "Bash(python -m pytest flask_user/tests/test_views.py::test_login_view -q)",
+      "Bash(python:*)",
+      "Bash(grep -v -E \"DeprecationWarning|from flask|warnings.warn|^\\\\s*$\")",
+      "Bash(grep -v -E \"DeprecationWarning|from flask|warnings.warn|error reading bcrypt|Traceback|File \"\"|AttributeError|version = _bcrypt|\\\\^\\\\^\\\\^|WARNING: Flask-User|^\\\\s*$\")"
+    ]
+  }
+}
