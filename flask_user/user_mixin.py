@@ -27,6 +27,7 @@ class UserMixin(FlaskLoginUserMixin):
         user_token = user_manager.generate_token(
             user_id,               # User ID
             password_ends_with,    # Last 8 characters of user password
+            purpose='session',
         )
         # print("UserMixin.get_id: ID:", self.id, "token:", user_token)
         return user_token
@@ -39,7 +40,7 @@ class UserMixin(FlaskLoginUserMixin):
 
         # Verifies a token and decrypts a User ID and parts of a User password hash
         user_manager = current_app.user_manager
-        data_items = user_manager.verify_token(token, expiration_in_seconds)
+        data_items = user_manager.verify_token(token, expiration_in_seconds, expected_purpose='session')
 
         # Verify password_ends_with
         token_is_valid = False

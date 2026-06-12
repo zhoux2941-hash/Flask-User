@@ -168,6 +168,13 @@ class UserManager__Settings(object):
     #:     Password hash settings
     USER_USER_SESSION_EXPIRATION = 1*3600
 
+    #: | If True, ``verify_token()`` accepts legacy tokens that were generated
+    #: | without the purpose/version header (pre-1.0.3 format).
+    #: | Set to False once all in-flight legacy tokens have expired to enforce
+    #: | the new purpose/version protocol.
+    #: | Default is True for backward compatibility.
+    USER_ALLOW_LEGACY_TOKENS = True
+
     #: | List of accepted password hashes.
     #: | See `Passlib CryptContext docs on Constructor Keyword ``'schemes'`` <http://passlib.readthedocs.io/en/stable/lib/passlib.context.html?highlight=cryptcontext#constructor-keywords>`_
     #: | Example: ``['bcrypt', 'argon2']``

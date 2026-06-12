@@ -43,9 +43,9 @@ class UserManager__Utils(object):
         user, user_email = self.db_manager.get_user_and_user_email_by_email(new_email)
         return (user == None)
 
-    def generate_token(self, *args):
-        """Convenience method that calls self.token_manager.generate_token(\*args)."""
-        return self.token_manager.generate_token(*args)
+    def generate_token(self, *args, purpose=None):
+        """Convenience method that calls self.token_manager.generate_token(\*args, purpose=purpose)."""
+        return self.token_manager.generate_token(*args, purpose=purpose)
 
     def hash_password(self, password):
         """Convenience method that calls self.password_manager.hash_password(password)."""
@@ -82,6 +82,6 @@ class UserManager__Utils(object):
         """
         return self.password_manager.verify_password(password, password_hash)
 
-    def verify_token(self, token, expiration_in_seconds=None):
-        """Convenience method that calls self.token_manager.verify_token(token, expiration_in_seconds)."""
-        return self.token_manager.verify_token(token, expiration_in_seconds)
+    def verify_token(self, token, expiration_in_seconds=None, expected_purpose=None):
+        """Convenience method that calls self.token_manager.verify_token(token, expiration_in_seconds, expected_purpose)."""
+        return self.token_manager.verify_token(token, expiration_in_seconds, expected_purpose=expected_purpose)

@@ -165,7 +165,8 @@ class UserManager__Views(object):
         # Verify token
         data_items = self.token_manager.verify_token(
             token,
-            self.USER_CONFIRM_EMAIL_EXPIRATION)
+            self.USER_CONFIRM_EMAIL_EXPIRATION,
+            expected_purpose='confirm_email')
 
         # Retrieve user, user_email by ID
         user = None
@@ -445,7 +446,7 @@ class UserManager__Views(object):
 
         user_invitation = None
         if invite_token and self.db_manager.UserInvitationClass:
-            data_items = self.token_manager.verify_token(invite_token, self.USER_INVITE_EXPIRATION)
+            data_items = self.token_manager.verify_token(invite_token, self.USER_INVITE_EXPIRATION, expected_purpose='invite_user')
             if data_items:
                 user_invitation_id = data_items[0]
                 user_invitation = self.db_manager.get_user_invitation_by_id(user_invitation_id)
@@ -557,7 +558,8 @@ class UserManager__Views(object):
 
         data_items = self.token_manager.verify_token(
             token,
-            self.USER_RESET_PASSWORD_EXPIRATION)
+            self.USER_RESET_PASSWORD_EXPIRATION,
+            expected_purpose='reset_password')
 
         user = None
         if data_items:

@@ -8,7 +8,7 @@ It uses cryptography to generate and verify tokens.
 import base64
 import string
 
-# Non-system imports are moved into the methods to make them an optional requirement
+# Non-system imports are moved into the methods to make their an optional requirement
 
 from flask_user import ConfigError
 
@@ -23,6 +23,13 @@ class TokenManager(object):
     BASE = len(ALPHABET)
     INTEGER_PREFIX = '~'
     SEPARATOR = '|'
+
+    # Token purpose identifiers — one per token use-case in Flask-User.
+    VALID_PURPOSES = ('confirm_email', 'reset_password', 'invite_user', 'session')
+
+    # Bump this when the on-wire token payload format changes.
+    # Consumers that see an unknown version will reject the token.
+    CURRENT_TOKEN_VERSION = 1
 
     # *** Public methods ***
 
@@ -56,11 +63,27 @@ class TokenManager(object):
         from cryptography.fernet import Fernet
         self.fernet = Fernet(base64_key32)
 
-    def generate_token(self, *args):
+    def generate_token(self, *args, purpose=None):
         """ Convert a list of integers or strings, specified by ``*args``, into an encrypted, timestamped, and signed token.
 
-        Note: strings may not contain any ``'|'`` characters, nor start with a ``'~'`` character
-        as these are used as separators and integer indicators for encoding.
+        When *purpose* is provided the token is prefixed with a purpose/version
+        header so that it can only be verified for the same purpose.  This
+        prevents, for example, a password-reset token from being accidentally
+        accepted as an email-confirmation token.
+
+        Args:
+            *args: Data items (integers or strings) to embed in the token.
+            purpose (str, optional): One of :attr:`VALID_PURPOSES`.  When
+                ``None`` (the default) the token is generated **without** a
+                purpose/version header — i.e. in the legacy format.  This is
+                kept for backward compatibility with third-party callers that
+                have not yet migrated.
+
+        Returns:
+            str: The encrypted, timestamped, signed token string.
+
+        Raises:
+            ValueError: If *purpose* is not in :attr:`VALID_PURPOSES`.
 
         Example:
 
@@ -70,38 +93,99 @@ class TokenManager(object):
             # to invalidate tokens when passwords change.
             user_id = user.id
             password_ends_with = user.password[-8:0]
-            token = token_manager.generate_token(user_id, password_ends_with)
+            token = token_manager.generate_token(
+                user_id, password_ends_with, purpose='session')
         """
-        concatenated_str = self.encode_data_items(*args)
+        if purpose is not None:
+            if purpose not in self.VALID_PURPOSES:
+                raise ValueError(
+                    "Invalid token purpose '{}'. Must be one of: {}".format(
+                        purpose, ', '.join(self.VALID_PURPOSES)))
+            concatenated_str = self.encode_data_items(
+                purpose, self.CURRENT_TOKEN_VERSION, *args)
+        else:
+            concatenated_str = self.encode_data_items(*args)
         token = self.encrypt_string(concatenated_str)
         return token
 
-    def verify_token(self, token, expiration_in_seconds=None):
+    def verify_token(self, token, expiration_in_seconds=None,
+                     expected_purpose=None):
         """ Verify token signature, verify token expiration, and decrypt token.
 
         | Returns None if token is expired or invalid.
         | Returns a list of strings and integers on success.
 
-        Implemented as::
+        When *expected_purpose* is given, the token **must** carry a matching
+        purpose/version header (new format).  The header is stripped and only
+        the original payload data items are returned.  Tokens without a header
+        (legacy format) are rejected in this case.
 
-            concatenated_str = self.decrypt_string(token, expiration_in_seconds)
-            data_items = self.decode_data_items(concatenated_str)
-            return data_items
+        When *expected_purpose* is ``None``, both new-format and legacy-format
+        tokens are accepted.  For new-format tokens the full decoded list
+        (including the purpose and version items) is returned so that callers
+        can inspect the purpose themselves.  For legacy tokens the plain data
+        items are returned.
+
+        The ``USER_ALLOW_LEGACY_TOKENS`` config setting (default ``True``)
+        controls whether legacy tokens are accepted at all.  Set it to
+        ``False`` once all in-flight legacy tokens have expired.
 
         Example:
 
         ::
 
-            # Verify that a User with ``user_id`` has a password that ends in ``password_ends_with``.
-            token_is_valid = False
-            data_items = token_manager.verify(token, expiration_in_seconds)
+            data_items = token_manager.verify_token(
+                token, expiration_in_seconds, expected_purpose='session')
             if data_items:
                 user_id = data_items[0]
                 password_ends_with = data_items[1]
-                user = user_manager.db_manager.get_user_by_id(user_id)
-                token_is_valid = user and user.password[-8:]==password_ends_with
         """
 
+        data_items = self._decrypt_and_decode(token, expiration_in_seconds)
+        if data_items is None:
+            return None
+
+        # --- Try to recognise the new format ---
+        # New-format tokens start with: purpose(str) | version(int) | payload...
+        if (len(data_items) >= 2
+                and isinstance(data_items[0], str)
+                and data_items[0] in self.VALID_PURPOSES
+                and isinstance(data_items[1], int)):
+
+            token_purpose = data_items[0]
+            token_version = data_items[1]
+            payload = data_items[2:]
+
+            # If the caller asked for a specific purpose, enforce it.
+            if expected_purpose and token_purpose != expected_purpose:
+                return None
+
+            # Reject tokens whose version we don't understand.
+            if token_version != self.CURRENT_TOKEN_VERSION:
+                return None
+
+            return payload
+
+        # --- Legacy format (no purpose/version header) ---
+        # If the caller explicitly expected a purpose, reject the old token.
+        if expected_purpose:
+            return None
+
+        # Honour the USER_ALLOW_LEGACY_TOKENS config flag.
+        allow_legacy = self.app.config.get('USER_ALLOW_LEGACY_TOKENS', True)
+        if not allow_legacy:
+            return None
+
+        return data_items
+
+    # *** Internal helpers ***
+
+    def _decrypt_and_decode(self, token, expiration_in_seconds):
+        """Decrypt a token and decode its data items.
+
+        Returns a list of data items on success, or ``None`` if the token is
+        expired, malformed, or has an invalid signature.
+        """
         from cryptography.fernet import InvalidToken
 
         try:

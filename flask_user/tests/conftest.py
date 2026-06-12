@@ -16,13 +16,19 @@ def app(request):
     )
 
     # Create app with test settings
-    init_app(the_app, test_config)
-
-    # Establish an application context before running the tests.
+    # Push the app context BEFORE init_app because init_app performs
+    # database operations that require a current application.
     ctx = the_app.app_context()
     ctx.push()
+    init_app(the_app, test_config)
+
+    # Push a test request context so that url_for() works in test bodies
+    # outside of client.get/post calls.
+    req_ctx = the_app.test_request_context()
+    req_ctx.push()
 
     def teardown():
+        req_ctx.pop()
         ctx.pop()
 
     request.addfinalizer(teardown)

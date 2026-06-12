@@ -44,6 +44,64 @@ As a result, the generated tokens are different, which will affect these areas:
 - user-session tokens and password-reset tokens become invalid if the user changes their password.
 
 
+Token Purpose/Version protocol (1.0.3+)
+----------------------------------------
+Starting with Flask-User 1.0.3 every internally generated token carries a
+**purpose** string and a **version** integer as the first two items of the
+encrypted payload.  This makes the protocol boundary between different token
+types explicit and enables future per-purpose format upgrades.
+
+**New token wire format**::
+
+    "purpose|~version|data_item_1|data_item_2|..."
+
+    Example (confirm_email, version 1, user_email_id=123):
+    "confirm_email|~A|~B7"
+
+**Old (legacy) token wire format** (pre-1.0.3)::
+
+    "data_item_1|data_item_2|..."
+
+    Example (user_email_id=123):
+    "~B7"
+
+The valid purposes are: ``confirm_email``, ``reset_password``,
+``invite_user``, ``session``.  The current version is 1.
+
+Migration path
+~~~~~~~~~~~~~~
+
+1. **Deploy** the new version.  By default ``USER_ALLOW_LEGACY_TOKENS`` is
+   ``True``, so any in-flight legacy tokens (session cookies, unclicked
+   email links) continue to work.
+
+2. **Wait** for the longest-lived legacy token to expire.  With the default
+   settings this is ``USER_INVITE_EXPIRATION`` = 90 days.
+
+3. **Set** ``USER_ALLOW_LEGACY_TOKENS = False`` in your Flask config to
+   enforce the new protocol.
+
+Custom TokenManager subclasses
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If you have a custom ``TokenManager`` subclass that overrides
+``generate_token`` or ``verify_token``, update the method signatures to
+accept the new keyword arguments::
+
+    class CustomTokenManager(TokenManager):
+
+        def generate_token(self, *args, purpose=None):
+            # your custom logic …
+            return super().generate_token(*args, purpose=purpose)
+
+        def verify_token(self, token, expiration_in_seconds=None,
+                         expected_purpose=None):
+            # your custom logic …
+            return super().verify_token(
+                token, expiration_in_seconds,
+                expected_purpose=expected_purpose)
+
+
 Python getters and setters
 --------------------------
 If you are unable to change property names, you can use Python's

@@ -110,7 +110,7 @@ def test_confirm_email_view(app, client):
 
 
     # Generate confirmation token for user 1
-    confirmation_token = um.generate_token(user.id)
+    confirmation_token = um.generate_token(user.id, purpose='confirm_email')
 
     # GET with invalid token
     url = url_for('user.confirm_email', token='INVALID_TOKEN')
@@ -262,7 +262,7 @@ def test_register_view(app, client):
     client.get_invalid_page(url, 'Invalid invitation token')
 
     # GET with USER_REQUIRE_INVITATION and a valid token
-    token = um.token_manager.generate_token(user_invitation.id)
+    token = um.token_manager.generate_token(user_invitation.id, purpose='invite_user')
     url = url_for('user.register', token=token)
     client.get_valid_page(url)
 
@@ -314,7 +314,7 @@ def test_reset_password_view(app, client):
     um.USER_ENABLE_FORGOT_PASSWORD = True
 
     old_password_hash = user.password
-    token = um.generate_token(user.id)
+    token = um.generate_token(user.id, purpose='reset_password')
 
     # GET with invalid token
     url = url_for('user.reset_password', token='INVALID_TOKEN')
@@ -322,18 +322,18 @@ def test_reset_password_view(app, client):
 
     # GET with valid token
     url = url_for('user.reset_password', token=token)
-    token = um.generate_token(user.id)
+    token = um.generate_token(user.id, purpose='reset_password')
     client.get_valid_page(url)
 
     # POST with USER_AUTO_LOGIN_AFTER_RESET_PASSWORD=False
     url = url_for('user.reset_password', token=token)
     um.USER_AUTO_LOGIN_AFTER_RESET_PASSWORD = False
-    token = um.generate_token(user.id)
+    token = um.generate_token(user.id, purpose='reset_password')
     client.post_valid_form(url, new_password='Password9')
 
     # POST with USER_AUTO_LOGIN_AFTER_RESET_PASSWORD=True
     um.USER_AUTO_LOGIN_AFTER_RESET_PASSWORD = True
-    token = um.generate_token(user.id)
+    token = um.generate_token(user.id, purpose='reset_password')
     client.post_valid_form(url, new_password='Password9')
 
     # Verify operations
