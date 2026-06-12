@@ -118,20 +118,27 @@ class UserManager__Settings(object):
     #: | Depends on USER_ENABLE_EMAIL=True.
     USER_REQUIRE_INVITATION = False
 
-    #: | Ensure that users can login only with a confirmed email address.
-    #: | Depends on USER_ENABLE_EMAIL=True.
+    #: | Controls whether users without a confirmed email address may log in.
+    #: | Depends on USER_ENABLE_EMAIL=True and USER_ENABLE_CONFIRM_EMAIL=True.
     #:
-    #: This setting works in tandem with the ``@allow_unconfirmed_emails``
-    #: view decorator to allow users without confirmed email addresses
-    #: to access certain views.
+    #: Accepts three values:
+    #:
+    #: * ``False`` (default): Unconfirmed users are blocked from logging in.
+    #: * ``'grace'``: Unconfirmed users may log in but are blocked from
+    #:   sensitive views (those without ``@allow_unconfirmed_email``).
+    #:   They are shown a flash message guiding them to confirm their email.
+    #: * ``True``: Unconfirmed users may log in and access all views freely.
+    #:
+    #: This setting works in tandem with the ``@allow_unconfirmed_email``
+    #: view decorator and the ``@confirm_email_required`` decorator.
     #:
     #: .. caution::
     #:
-    #:     | Use ``USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL=True`` and
-    #:         ``@allow_unconfirmed_email`` with caution,
+    #:     | Use ``USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL=True`` (or ``'grace'``)
+    #:         and ``@allow_unconfirmed_email`` with caution,
     #:         as they relax security requirements.
     #:     | Make sure that decorated views **never call other views directly**.
-    #:         Allways se ``redirect()`` to ensure proper view protection.
+    #:         Always use ``redirect()`` to ensure proper view protection.
 
     USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL = False
 
@@ -244,4 +251,4 @@ class UserManager__Settings(object):
     USER_AFTER_INVITE_ENDPOINT = '' #:
     USER_UNAUTHENTICATED_ENDPOINT = 'user.login' #:
     USER_UNAUTHORIZED_ENDPOINT = '' #:
-    # USER_UNCONFIRMED_EMAIL_ENDPOINT = '' #:
+    USER_UNCONFIRMED_EMAIL_ENDPOINT = 'user.resend_email_confirmation' #:

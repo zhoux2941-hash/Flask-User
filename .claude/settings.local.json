@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3:*)",
+      "Bash(/tmp/write_plan.py:*)",
+      "Bash(python -m pytest flask_user/tests/ -v)",
+      "Bash(pip show:*)",
+      "Bash(git stash:*)",
+      "Bash(python -m pytest flask_user/tests/test_roles.py -v)",
+      "Bash(python -m pytest flask_user/tests/test_roles.py flask_user/tests/test_views.py::test_login_view flask_user/tests/test_invalid_forms.py::test_invalid_misc -v --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py::test_invalid_misc -v --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_grace_mode.py flask_user/tests/test_roles.py flask_user/tests/test_views.py::test_login_view flask_user/tests/test_invalid_forms.py::test_invalid_misc -v --tb=short)",
+      "Bash(python -m pytest flask_user/tests/ -v --tb=line)"
+    ]
+  }
+}

@@ -178,28 +178,29 @@ def init_app(app, test_config=None):                # For automated tests
 
     # Reset database by dropping, then creating all tables
     db_manager = user_manager.db_manager
-    db_manager.drop_all_tables()
-    db_manager.create_all_tables()
+    with app.app_context():
+        db_manager.drop_all_tables()
+        db_manager.create_all_tables()
 
-    # For debugging purposes
-    token = user_manager.generate_token('abc', 123, 'xyz')
-    data_items = user_manager.token_manager.verify_token(token, 3600)
-    assert data_items is not None
-    assert data_items[0] == 'abc'
-    assert data_items[1] == 123
-    assert data_items[2] == 'xyz'
+        # For debugging purposes
+        token = user_manager.generate_token('abc', 123, 'xyz')
+        data_items = user_manager.token_manager.verify_token(token, 3600)
+        assert data_items is not None
+        assert data_items[0] == 'abc'
+        assert data_items[1] == 123
+        assert data_items[2] == 'xyz'
 
-    # Create regular 'member' user
-    user = db_manager.add_user(username='member', email='member@example.com',
-            password=user_manager.hash_password('Password1'), email_confirmed_at=datetime.datetime.utcnow())
-    db_manager.commit()
+        # Create regular 'member' user
+        user = db_manager.add_user(username='member', email='member@example.com',
+                password=user_manager.hash_password('Password1'), email_confirmed_at=datetime.datetime.utcnow())
+        db_manager.commit()
 
-    # Create 'user007' user with 'secret' and 'agent' roles
-    user = db_manager.add_user(username='user007', email='admin@example.com',
-            password=user_manager.hash_password('Password1'))
-    db_manager.add_user_role(user, 'secret')
-    db_manager.add_user_role(user, 'agent')
-    db_manager.commit()
+        # Create 'user007' user with 'secret' and 'agent' roles
+        user = db_manager.add_user(username='user007', email='admin@example.com',
+                password=user_manager.hash_password('Password1'))
+        db_manager.add_user_role(user, 'secret')
+        db_manager.add_user_role(user, 'agent')
+        db_manager.commit()
 
     # The '/' page is accessible to anyone
     @app.route('/')

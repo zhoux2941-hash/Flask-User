@@ -13,7 +13,7 @@ except ImportError:
 from flask import current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_user, logout_user
 
-from .decorators import login_required
+from .decorators import login_required, allow_unconfirmed_email
 from . import signals
 from .translation_utils import gettext as _    # map _() to gettext()
 
@@ -216,6 +216,7 @@ class UserManager__Views(object):
         self.prepare_domain_translations()
         return render_template(self.USER_EDIT_USER_PROFILE_TEMPLATE, form=form)
 
+    @allow_unconfirmed_email
     @login_required
     def email_action_view(self, id, action):
         """ Perform action 'action' on UserEmail object 'id'
@@ -290,6 +291,7 @@ class UserManager__Views(object):
         self.prepare_domain_translations()
         return render_template(self.USER_FORGOT_PASSWORD_TEMPLATE, form=form)
 
+    @allow_unconfirmed_email
     @login_required
     def manage_emails_view(self):
 
@@ -628,14 +630,20 @@ class UserManager__Views(object):
         # Redirect to USER_UNAUTHORIZED_ENDPOINT
         return redirect(self._endpoint_url(self.USER_UNAUTHORIZED_ENDPOINT))
 
-    # def unconfirmed_email_view(self):
-    #     """ Prepare a Flash message and redirect to USER_UNCONFIRMED_ENDPOINT"""
-    #     # Prepare Flash message
-    #     url = request.script_root + request.path
-    #     flash(_("You must confirm your email to access '%(url)s'.", url=url), 'error')
-    #
-    #     # Redirect to USER_UNCONFIRMED_EMAIL_ENDPOINT
-    #     return redirect(self._endpoint_url(self.USER_UNCONFIRMED_EMAIL_ENDPOINT))
+    def unconfirmed_email_view(self):
+        """Prepare a Flash message and redirect to USER_UNCONFIRMED_EMAIL_ENDPOINT."""
+        # Prepare Flash message with a link to re-send the confirmation email
+        url = url_for('user.resend_email_confirmation')
+        flash(_("Your email address has not yet been confirmed."
+                " Please check your email Inbox and Spam folders for the"
+                " confirmation email or"
+                ' <a href="%(url)s">Re-send confirmation email</a>.',
+                url=url), 'error')
+
+        # Redirect to USER_UNCONFIRMED_EMAIL_ENDPOINT
+        safe_next_url = self.make_safe_url(request.url)
+        return redirect(self._endpoint_url(self.USER_UNCONFIRMED_EMAIL_ENDPOINT)
+                        + '?next=' + quote(safe_next_url))
 
 
     def _send_registered_email(self, user, user_email, request_email_confirmation):

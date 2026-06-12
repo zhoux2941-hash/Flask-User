@@ -27,6 +27,25 @@ def _is_logged_in_with_confirmed_email(user_manager):
     return False
 
 
+def _get_unconfirmed_redirect(user_manager):
+    """Determine where to redirect a user who failed the confirmed-email check.
+
+    In grace mode (``USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL = 'grace'``),
+    a logged-in but unconfirmed user is redirected to
+    ``unconfirmed_email_view()`` which shows a helpful flash message guiding
+    them to confirm their email.
+
+    All other cases (not authenticated, or grace mode not active) fall back
+    to ``unauthenticated_view()``.
+    """
+    um = user_manager
+    if (um.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL == 'grace'
+            and um.call_or_get(current_user.is_authenticated)
+            and not um.db_manager.user_has_confirmed_email(current_user)):
+        return um.unconfirmed_email_view()
+    return um.unauthenticated_view()
+
+
 def login_required(view_function):
     """ This decorator ensures that the current user is logged in.
 
@@ -51,8 +70,8 @@ def login_required(view_function):
         # User must be logged in with a confirmed email address
         allowed = _is_logged_in_with_confirmed_email(user_manager)
         if not allowed:
-            # Redirect to unauthenticated page
-            return user_manager.unauthenticated_view()
+            # Redirect to unauthenticated or unconfirmed-email page
+            return _get_unconfirmed_redirect(user_manager)
 
         # It's OK to call the view
         return view_function(*args, **kwargs)
@@ -88,8 +107,8 @@ def roles_accepted(*role_names):
             # User must be logged in with a confirmed email address
             allowed = _is_logged_in_with_confirmed_email(user_manager)
             if not allowed:
-                # Redirect to unauthenticated page
-                return user_manager.unauthenticated_view()
+                # Redirect to unauthenticated or unconfirmed-email page
+                return _get_unconfirmed_redirect(user_manager)
 
             # User must have the required roles
             # NB: roles_required would call has_roles(*role_names): ('A', 'B') --> ('A', 'B')
@@ -131,8 +150,8 @@ def roles_required(*role_names):
             # User must be logged in with a confirmed email address
             allowed = _is_logged_in_with_confirmed_email(user_manager)
             if not allowed:
-                # Redirect to unauthenticated page
-                return user_manager.unauthenticated_view()
+                # Redirect to unauthenticated or unconfirmed-email page
+                return _get_unconfirmed_redirect(user_manager)
 
             # User must have the required roles
             if not current_user.has_roles(*role_names):
@@ -153,7 +172,8 @@ def allow_unconfirmed_email(view_function):
     but allows users with or without a confirmed email addresses
     to access this particular view.
 
-    It works in tandem with the ``USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL=True`` setting.
+    It works in tandem with the ``USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL`` setting
+    (``True`` or ``'grace'``).
 
     .. caution::
 
@@ -203,5 +223,43 @@ def allow_unconfirmed_email(view_function):
         finally:
             # Allways unset the boolean, whether exceptions occurred or not
             g._flask_user_allow_unconfirmed_email = False
+
+    return decorator
+
+
+def confirm_email_required(view_function):
+    """ This decorator ensures that the current user is logged in
+    **and** has a confirmed email address.
+
+    Unlike ``@login_required``, this decorator does **not** respect
+    ``@allow_unconfirmed_email``. Use it on views that must always
+    require a confirmed email regardless of the global setting.
+
+    Example::
+
+        @route('/sensitive_operation')
+        @confirm_email_required
+        def sensitive_operation():
+            ...
+
+    | Calls unauthenticated_view() when the user is not logged in.
+    | Calls unconfirmed_email_view() (in grace mode) or
+        unauthenticated_view() when the user has not confirmed their email.
+    | Calls the decorated view otherwise.
+    """
+    @wraps(view_function)
+    def decorator(*args, **kwargs):
+        user_manager = current_app.user_manager
+
+        # User must be logged in
+        if not user_manager.call_or_get(current_user.is_authenticated):
+            return user_manager.unauthenticated_view()
+
+        # User must have a confirmed email address
+        if not user_manager.db_manager.user_has_confirmed_email(current_user):
+            return _get_unconfirmed_redirect(user_manager)
+
+        # It's OK to call the view
+        return view_function(*args, **kwargs)
 
     return decorator

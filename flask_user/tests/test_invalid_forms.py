@@ -162,23 +162,24 @@ def test_invalid_misc(app, client):
 
     client.login(username=username, password=password)
 
-    # Test change_username with incorrect password
-    url = url_for('user.change_username')
-    client.post_invalid_form(url, 'Old Password is incorrect',
-            new_username=username, old_password='XPassword1')
+    try:
+        # Test change_username with incorrect password
+        url = url_for('user.change_username')
+        client.post_invalid_form(url, 'Old Password is incorrect',
+                new_username=username, old_password='XPassword1')
 
-    # Test change_password with incorrect password
-    url = url_for('user.change_password')
-    client.post_invalid_form(url, 'Old Password is incorrect',
-            old_password='XXX', new_password=password, retype_password=password)
+        # Test change_password with incorrect password
+        url = url_for('user.change_password')
+        client.post_invalid_form(url, 'Old Password is incorrect',
+                old_password='XXX', new_password=password, retype_password=password)
 
-    # Test forgot password with non-existing email
-    url = url_for('user.forgot_password')
-    um.USER_SHOW_EMAIL_DOES_NOT_EXIST = True
-    client.post_invalid_form(url, 'Email does not exist',
-            email='nonexisting@nowhere.org')
-
-    client.logout()
+        # Test forgot password with non-existing email
+        url = url_for('user.forgot_password')
+        um.USER_SHOW_EMAIL_DOES_NOT_EXIST = True
+        client.post_invalid_form(url, 'Email does not exist',
+                email='nonexisting@nowhere.org')
+    finally:
+        client.logout()
 
 
 

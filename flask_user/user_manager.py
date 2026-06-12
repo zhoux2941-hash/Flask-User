@@ -292,6 +292,12 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
                 ' Specify UserInvitationClass with UserManager(app, db, User, UserInvitationClass=...' \
                 ' or set USER_ENABLE_INVITE_USER=False.')
 
+        # Check USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL value
+        if self.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL not in (True, False, 'grace'):
+            raise ConfigError(
+                "USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL must be True, False, or 'grace'."
+                " Got: %r" % self.USER_ALLOW_LOGIN_WITHOUT_CONFIRMED_EMAIL)
+
         # Check for deprecated settings
         # -----------------------------
 
@@ -430,8 +436,8 @@ class UserManager(UserManager__Settings, UserManager__Utils, UserManager__Views)
             if not self.USER_ENABLE_FORGOT_PASSWORD: abort(404)
             return self.reset_password_view(token)
 
-        # def unconfirmed_email_stub():
-        #     return self.unconfirmed_email_view()
+        def unconfirmed_email_stub():
+            return self.unconfirmed_email_view()
 
         def unauthorized_stub():
             return self.unauthorized_view()
