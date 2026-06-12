@@ -62,6 +62,7 @@ class AddEmailForm(FlaskForm):
 
 class ChangePasswordForm(FlaskForm):
     """Change password form."""
+    next = HiddenField()
     old_password = PasswordField(_('Old Password'), validators=[
         validators.DataRequired(_('Old Password is required')),
         ])
@@ -102,6 +103,7 @@ class ChangePasswordForm(FlaskForm):
 
 class ChangeUsernameForm(FlaskForm):
     """Change username form."""
+    next = HiddenField()
     new_username = StringField(_('New Username'), validators=[
         validators.DataRequired(_('Username is required')),
         username_validator,

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m py_compile flask_user/user_manager__views.py flask_user/forms.py)",
+      "Bash(python -m pytest flask_user/tests/test_views.py -q)",
+      "Bash(python -m pytest flask_user/tests/test_views.py::test_logout_view --tb=long -x)"
+    ]
+  }
+}
