@@ -199,6 +199,9 @@ class LoginForm(FlaskForm):
 
         # Handle successful authentication
         if user and user_manager.verify_password(self.password.data, user.password):
+            # Store the authenticated user so the view can reuse it
+            # without a redundant database lookup.
+            self.user = user
             return True                         # Successful authentication
 
         # Handle unsuccessful authentication

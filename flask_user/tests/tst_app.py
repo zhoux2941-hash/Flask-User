@@ -68,7 +68,9 @@ if ORM_type=='SQLAlchemy':
         active = db.Column('is_active', db.Boolean(), nullable=False, server_default='0')
 
         # User authentication information
-        username = db.Column(db.String(50), nullable=True, unique=True)
+        # collation='NOCASE' is required to search case insensitively
+        # when USER_IFIND_MODE is 'nocase_collation'.
+        username = db.Column(db.String(50, collation='NOCASE'), nullable=True, unique=True)
         email = db.Column(db.String(255, collation='NOCASE'), nullable=True, unique=True)
         email_confirmed_at = db.Column(db.DateTime())
         password = db.Column(db.String(255), nullable=False, server_default='')
@@ -89,7 +91,9 @@ if ORM_type=='SQLAlchemy':
         user = db.relationship('User', uselist=False)
 
         # User email information
-        email = db.Column(db.String(255), nullable=True, unique=True)
+        # collation='NOCASE' is required to search case insensitively
+        # when USER_IFIND_MODE is 'nocase_collation'.
+        email = db.Column(db.String(255, collation='NOCASE'), nullable=True, unique=True)
         email_confirmed_at = db.Column(db.DateTime())
         is_primary = db.Column(db.Boolean(), nullable=False, default=False)
 
@@ -177,29 +181,31 @@ def init_app(app, test_config=None):                # For automated tests
     assert user_manager.USER_EMAIL_SENDER_EMAIL=='noreply@example.com'
 
     # Reset database by dropping, then creating all tables
-    db_manager = user_manager.db_manager
-    db_manager.drop_all_tables()
-    db_manager.create_all_tables()
+    # Use an app context so Flask-SQLAlchemy 3.x can resolve the engine.
+    with app.app_context():
+        db_manager = user_manager.db_manager
+        db_manager.drop_all_tables()
+        db_manager.create_all_tables()
 
-    # For debugging purposes
-    token = user_manager.generate_token('abc', 123, 'xyz')
-    data_items = user_manager.token_manager.verify_token(token, 3600)
-    assert data_items is not None
-    assert data_items[0] == 'abc'
-    assert data_items[1] == 123
-    assert data_items[2] == 'xyz'
+        # For debugging purposes
+        token = user_manager.generate_token('abc', 123, 'xyz')
+        data_items = user_manager.token_manager.verify_token(token, 3600)
+        assert data_items is not None
+        assert data_items[0] == 'abc'
+        assert data_items[1] == 123
+        assert data_items[2] == 'xyz'
 
-    # Create regular 'member' user
-    user = db_manager.add_user(username='member', email='member@example.com',
-            password=user_manager.hash_password('Password1'), email_confirmed_at=datetime.datetime.utcnow())
-    db_manager.commit()
+        # Create regular 'member' user
+        user = db_manager.add_user(username='member', email='member@example.com',
+                password=user_manager.hash_password('Password1'), email_confirmed_at=datetime.datetime.utcnow())
+        db_manager.commit()
 
-    # Create 'user007' user with 'secret' and 'agent' roles
-    user = db_manager.add_user(username='user007', email='admin@example.com',
-            password=user_manager.hash_password('Password1'))
-    db_manager.add_user_role(user, 'secret')
-    db_manager.add_user_role(user, 'agent')
-    db_manager.commit()
+        # Create 'user007' user with 'secret' and 'agent' roles
+        user = db_manager.add_user(username='user007', email='admin@example.com',
+                password=user_manager.hash_password('Password1'))
+        db_manager.add_user_role(user, 'secret')
+        db_manager.add_user_role(user, 'agent')
+        db_manager.commit()
 
     # The '/' page is accessible to anyone
     @app.route('/')

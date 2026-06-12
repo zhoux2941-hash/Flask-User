@@ -247,9 +247,15 @@ class DBManager(object):
         | Return False otherwise.
         """
 
-        # Return True if new_username equals current user's username
-        if self.user_manager.call_or_get(current_user.is_authenticated):
-            if new_username == current_user.username:
+        # Return True if new_username matches current user's username
+        # (case-insensitive, to stay consistent with ifind semantics)
+        try:
+            is_authed = self.user_manager.call_or_get(
+                current_user.is_authenticated)
+        except (AttributeError, TypeError):
+            is_authed = False
+        if is_authed:
+            if new_username.lower() == current_user.username.lower():
                 return True
 
         # Return True if new_username does not exist,

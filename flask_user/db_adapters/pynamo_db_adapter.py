@@ -92,7 +92,8 @@ class PynamoDbAdapter(DbAdapterInterface):
 
         for o in ObjectClass.scan(ntfilter):
             for k in tfilters:
-                if getattr(o, k, None).lower() != kwargs[k]:
+                db_value = getattr(o, k, None)
+                if db_value is None or db_value.lower() != tfilters[k]:
                     break
             else:
                 # all match

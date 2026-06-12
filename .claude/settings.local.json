@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/test_misc.py -x --tb=short)",
+      "Bash(pip install:*)",
+      "Bash(python -c \"from flask_babelex import Babel; print\\(''ok''\\)\")",
+      "Bash(python -m pytest flask_user/tests/ -x --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py flask_user/tests/test_misc.py flask_user/tests/test_roles.py flask_user/tests/test_views.py -x --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py flask_user/tests/test_misc.py flask_user/tests/test_roles.py flask_user/tests/test_views.py --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py flask_user/tests/test_misc.py flask_user/tests/test_roles.py flask_user/tests/test_views.py --tb=line)",
+      "Bash(python -m pytest flask_user/tests/test_views.py::test_login_view --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py::test_invalid_misc --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_roles.py::test_decorators --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_ifind_mode.py -v --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_ifind_mode.py::TestAvailabilityCheckIfindContract::test_username_is_available_rejects_different_case -v --tb=long)",
+      "Bash(python -m pytest flask_user/tests/ -v --tb=short)",
+      "Bash(python -m pytest flask_user/tests/test_ifind_mode.py -v --tb=line)"
+    ]
+  }
+}
