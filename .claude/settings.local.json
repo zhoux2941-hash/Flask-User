@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/ -v --tb=short)"
+    ]
+  }
+}

@@ -170,7 +170,7 @@ class UserManager__Views(object):
         # Retrieve user, user_email by ID
         user = None
         user_email = None
-        if data_items:
+        if data_items and isinstance(data_items[0], int):
             user, user_email = self.db_manager.get_user_and_user_email_by_id(data_items[0])
 
         if not user or not user_email:
@@ -446,7 +446,7 @@ class UserManager__Views(object):
         user_invitation = None
         if invite_token and self.db_manager.UserInvitationClass:
             data_items = self.token_manager.verify_token(invite_token, self.USER_INVITE_EXPIRATION)
-            if data_items:
+            if data_items and isinstance(data_items[0], int):
                 user_invitation_id = data_items[0]
                 user_invitation = self.db_manager.get_user_invitation_by_id(user_invitation_id)
 
@@ -560,7 +560,7 @@ class UserManager__Views(object):
             self.USER_RESET_PASSWORD_EXPIRATION)
 
         user = None
-        if data_items:
+        if data_items and isinstance(data_items[0], int):
             # Get User by user ID
             user_id = data_items[0]
             user = self.db_manager.get_user_by_id(user_id)

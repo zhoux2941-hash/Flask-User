@@ -45,14 +45,22 @@ class UserMixin(FlaskLoginUserMixin):
         token_is_valid = False
         if data_items:
 
-            # Load user by User ID
-            user_id = data_items[0]
-            password_ends_with = data_items[1]
-            user = user_manager.db_manager.get_user_by_id(user_id)
-            user_password = '' if user_manager.USER_ENABLE_AUTH0 else user.password[-8:]
+            # Validate payload structure: session tokens must contain exactly
+            # (user_id: int, password_ends_with: str).  A decrypted-but-garbage
+            # payload (wrong length, wrong types) must be treated the same as
+            # an invalid token rather than crashing downstream.
+            if (len(data_items) >= 2
+                    and isinstance(data_items[0], int)
+                    and isinstance(data_items[1], str)):
 
-            # Make sure that last 8 characters of user password matches
-            token_is_valid = user and user_password==password_ends_with
+                # Load user by User ID
+                user_id = data_items[0]
+                password_ends_with = data_items[1]
+                user = user_manager.db_manager.get_user_by_id(user_id)
+                user_password = '' if user_manager.USER_ENABLE_AUTH0 else user.password[-8:]
+
+                # Make sure that last 8 characters of user password matches
+                token_is_valid = user and user_password==password_ends_with
 
         return user if token_is_valid else None
 

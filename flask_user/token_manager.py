@@ -77,16 +77,13 @@ class TokenManager(object):
         return token
 
     def verify_token(self, token, expiration_in_seconds=None):
-        """ Verify token signature, verify token expiration, and decrypt token.
+        """ Verify token signature, verify token expiration, decrypt token,
+        and validate the decoded payload against the encoding protocol.
 
-        | Returns None if token is expired or invalid.
-        | Returns a list of strings and integers on success.
-
-        Implemented as::
-
-            concatenated_str = self.decrypt_string(token, expiration_in_seconds)
-            data_items = self.decode_data_items(concatenated_str)
-            return data_items
+        | Returns None if token is expired, invalid, or the decrypted payload
+          does not conform to the expected encoding protocol (e.g. corrupted
+          data items, invalid base-64 integer encoding, empty payload).
+        | Returns a non-empty list of strings and integers on success.
 
         Example:
 
@@ -102,12 +99,28 @@ class TokenManager(object):
                 token_is_valid = user and user.password[-8:]==password_ends_with
         """
 
-        from cryptography.fernet import InvalidToken
-
         try:
             concatenated_str = self.decrypt_string(token, expiration_in_seconds)
             data_items = self.decode_data_items(concatenated_str)
-        except InvalidToken:
+            # A valid token must produce at least one data item.
+            # An empty payload (e.g. from an empty or garbage string that
+            # happens to decrypt) is treated as invalid.
+            if not data_items:
+                data_items = None
+        except Exception:
+            # Catch ALL failures from the decrypt + decode pipeline, not just
+            # cryptography.fernet.InvalidToken.  The decrypted payload may be
+            # syntactically valid Fernet output but semantically garbage:
+            #   - UnicodeDecodeError  – decrypted bytes are not valid UTF-8
+            #   - KeyError            – base-64 char not in ALPHABET_REVERSE
+            #                           (decode_int on a tampered '~' segment)
+            #   - ValueError          – malformed base-64 padding, empty token,
+            #                           or other format violations
+            #   - TypeError           – unexpected types during decode
+            #   - IndexError          – truncated segments
+            #   - AttributeError      – non-string token reaching .encode()
+            # Any of these mean the payload does not satisfy the protocol,
+            # so we treat it exactly the same as a bad signature / expiry.
             data_items = None
 
         return data_items
