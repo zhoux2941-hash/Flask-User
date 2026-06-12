@@ -15,12 +15,16 @@ def app(request):
         SERVER_NAME='localhost'  # Enable url_for() without request context
     )
 
-    # Create app with test settings
-    init_app(the_app, test_config)
+    # Apply test config BEFORE pushing the app context so that SERVER_NAME etc.
+    # are available when init_app runs db operations.
+    the_app.config.update(test_config)
 
-    # Establish an application context before running the tests.
+    # Push app context BEFORE init_app so that db operations work
     ctx = the_app.app_context()
     ctx.push()
+
+    # Create app with test settings
+    init_app(the_app, test_config)
 
     def teardown():
         ctx.pop()

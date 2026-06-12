@@ -88,8 +88,12 @@ class UserManager__Views(object):
     def change_password_view(self):
         """ Prompt for old password and new password and change the user's password."""
 
+        # Resolve safe redirect URL early so it can populate the hidden field
+        safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_CHANGE_PASSWORD_ENDPOINT)
+
         # Initialize form
         form = self.ChangePasswordFormClass(request.form)
+        form.next.data = safe_next_url
 
         # Process valid POST
         if request.method == 'POST':
@@ -116,7 +120,7 @@ class UserManager__Views(object):
             # Flash a system message
             flash(_('Your password has been changed successfully.'), 'success')
 
-            # Redirect to 'next' URL
+            # Redirect to 'next' URL — re-read from form data on POST
             safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_CHANGE_PASSWORD_ENDPOINT)
             return redirect(safe_next_url)
 
@@ -129,8 +133,12 @@ class UserManager__Views(object):
     def change_username_view(self):
         """ Prompt for new username and old password and change the user's username."""
 
+        # Resolve safe redirect URL early so it can populate the hidden field
+        safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_CHANGE_USERNAME_ENDPOINT)
+
         # Initialize form
         form = self.ChangeUsernameFormClass(request.form)
+        form.next.data = safe_next_url
 
         # Process valid POST
         if request.method == 'POST' and form.validate():
@@ -151,7 +159,7 @@ class UserManager__Views(object):
             # Flash a system message
             flash(_("Your username has been changed to '%(username)s'.", username=new_username), 'success')
 
-            # Redirect to 'next' URL
+            # Redirect to 'next' URL — re-read from form data on POST
             safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_CHANGE_USERNAME_ENDPOINT)
             return redirect(safe_next_url)
 
@@ -318,7 +326,11 @@ class UserManager__Views(object):
     def invite_user_view(self):
         """ Allows users to send invitations to register an account """
 
+        # Resolve safe redirect URL early so it can populate the hidden field
+        safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_INVITE_ENDPOINT)
+
         invite_user_form = self.InviteUserFormClass(request.form)
+        invite_user_form.next.data = safe_next_url
 
         if request.method == 'POST' and invite_user_form.validate():
             # Find User and UserEmail by email
@@ -372,12 +384,15 @@ class UserManager__Views(object):
         if self.call_or_get(current_user.is_authenticated) and self.USER_AUTO_LOGIN_AT_LOGIN:
             return redirect(safe_next_url)
 
-        # Initialize form
+        # Initialise forms
         login_form = self.LoginFormClass(request.form)  # for login.html
         register_form = self.RegisterFormClass()  # for login_or_register.html
-        if request.method != 'POST':
-            login_form.next.data = register_form.next.data = safe_next_url
-            login_form.reg_next.data = register_form.reg_next.data = safe_reg_next
+
+        # Populate hidden fields on every request so that:
+        #   - GET: the safe URL from the query string is rendered into the form
+        #   - POST (validation failure): the form re-renders with the correct value
+        login_form.next.data = register_form.next.data = safe_next_url
+        login_form.reg_next.data = register_form.reg_next.data = safe_reg_next
 
         # Process valid POST
         if request.method == 'POST' and login_form.validate():
@@ -396,8 +411,10 @@ class UserManager__Views(object):
                 user, user_email = self.db_manager.get_user_and_user_email_by_email(login_form.email.data)
 
             if user:
-                # Log user in
-                safe_next_url = self.make_safe_url(login_form.next.data)
+                # Log user in — use unified helper which reads from
+                # request.form on POST (hidden field value) and sanitises.
+                safe_next_url = self._get_safe_next_url(
+                    'next', self.USER_AFTER_LOGIN_ENDPOINT)
                 return self._do_login_user(user, safe_next_url, login_form.remember_me.data)
 
         # Render form
@@ -456,12 +473,14 @@ class UserManager__Views(object):
 
             register_form.invite_token.data = invite_token
 
+        # Populate hidden fields on every request so that:
+        #   - GET: the safe URL from the query string is rendered into the form
+        #   - POST (validation failure): the form re-renders with the correct value
+        login_form.next.data = register_form.next.data = safe_next_url
+        login_form.reg_next.data = register_form.reg_next.data = safe_reg_next_url
         if request.method != 'POST':
-            login_form.next.data = register_form.next.data = safe_next_url
-            login_form.reg_next.data = register_form.reg_next.data = safe_reg_next_url
             if user_invitation:
                 register_form.email.data = user_invitation.email
-
         # Process valid POST
         if request.method == 'POST' and register_form.validate():
             user = self.db_manager.add_user()
@@ -502,14 +521,13 @@ class UserManager__Views(object):
 
             # Redirect if USER_ENABLE_CONFIRM_EMAIL is set
             if self.USER_ENABLE_CONFIRM_EMAIL and request_email_confirmation:
-                safe_reg_next_url = self.make_safe_url(register_form.reg_next.data)
+                safe_reg_next_url = self._get_safe_next_url(
+                    'reg_next', self.USER_AFTER_REGISTER_ENDPOINT)
                 return redirect(safe_reg_next_url)
 
             # Auto-login after register or redirect to login page
-            if 'reg_next' in request.args:
-                safe_reg_next_url = self.make_safe_url(register_form.reg_next.data)
-            else:
-                safe_reg_next_url = self._endpoint_url(self.USER_AFTER_CONFIRM_ENDPOINT)
+            safe_reg_next_url = self._get_safe_next_url(
+                'reg_next', self.USER_AFTER_REGISTER_ENDPOINT)
             if self.USER_AUTO_LOGIN_AFTER_REGISTER:
                 return self._do_login_user(user, safe_reg_next_url)  # auto-login
             else:
@@ -576,8 +594,12 @@ class UserManager__Views(object):
             return redirect(self._endpoint_url('user.login'))
 
 
+        # Resolve safe redirect URL early so it can populate the hidden field
+        safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_RESET_PASSWORD_ENDPOINT)
+
         # Initialize form
         form = self.ResetPasswordFormClass(request.form)
+        form.next.data = safe_next_url
 
         # Process valid POST
         if request.method == 'POST' and form.validate():
@@ -698,15 +720,22 @@ class UserManager__Views(object):
         return redirect(safe_next_url)
 
 
-    # Returns safe URL from query param ``param_name`` if query param exists.
-    # Returns url_for(default_endpoint) otherwise.
+    # Returns a safe redirect URL from query param or form field ``param_name``.
+    # Falls back to url_for(default_endpoint) when neither source provides a value.
+    # Always sanitises the result through make_safe_url to prevent open redirects.
     def _get_safe_next_url(self, param_name, default_endpoint):
 
-        # Returns safe URL from query param ``param_name`` if query param exists.
+        # Priority 1: query string (e.g. ?next=/profile)
         if param_name in request.args:
-            safe_next_url = current_app.user_manager.make_safe_url(unquote(request.args[param_name]))
+            safe_next_url = current_app.user_manager.make_safe_url(
+                unquote(request.args[param_name]))
 
-        # Returns url_for(default_endpoint) otherwise.
+        # Priority 2: form data (hidden field submitted on POST)
+        elif param_name in request.form:
+            safe_next_url = current_app.user_manager.make_safe_url(
+                unquote(request.form[param_name]))
+
+        # Priority 3: configured default endpoint
         else:
             safe_next_url = self._endpoint_url(default_endpoint)
 
