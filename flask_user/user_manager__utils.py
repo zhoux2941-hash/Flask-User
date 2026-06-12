@@ -47,6 +47,10 @@ class UserManager__Utils(object):
         """Convenience method that calls self.token_manager.generate_token(\*args)."""
         return self.token_manager.generate_token(*args)
 
+    def generate_token_with_purpose(self, purpose, *args):
+        """Convenience method that calls self.token_manager.generate_token_with_purpose(purpose, \*args)."""
+        return self.token_manager.generate_token_with_purpose(purpose, *args)
+
     def hash_password(self, password):
         """Convenience method that calls self.password_manager.hash_password(password)."""
         return self.password_manager.hash_password(password)
@@ -85,3 +89,13 @@ class UserManager__Utils(object):
     def verify_token(self, token, expiration_in_seconds=None):
         """Convenience method that calls self.token_manager.verify_token(token, expiration_in_seconds)."""
         return self.token_manager.verify_token(token, expiration_in_seconds)
+
+    def verify_token_with_purpose(self, purpose, token, expiration_in_seconds=None):
+        """Convenience method that calls self.token_manager.verify_token_with_purpose(...).
+
+        Whether legacy (pre-purpose) tokens are accepted is controlled by the
+        ``USER_TOKEN_ACCEPT_LEGACY_TOKENS`` setting.
+        """
+        return self.token_manager.verify_token_with_purpose(
+            purpose, token, expiration_in_seconds,
+            accept_legacy_tokens=self.USER_TOKEN_ACCEPT_LEGACY_TOKENS)

@@ -159,6 +159,16 @@ class UserManager__Settings(object):
     #: | Default is 2 days (2*24*3600 seconds).
     USER_RESET_PASSWORD_EXPIRATION = 2*24*3600
 
+    #: | Accept tokens that were generated before the purpose/version token
+    #: |   protocol was introduced ("legacy tokens").
+    #: | When True (default), email-confirmation, reset-password and invitation
+    #: |   links as well as session cookies issued by older versions of Flask-User
+    #: |   keep working -- but the token purpose can not be enforced for those
+    #: |   legacy tokens.
+    #: | Set to False once legacy tokens have expired to enforce strict token
+    #: |   purpose boundaries on every token.
+    USER_TOKEN_ACCEPT_LEGACY_TOKENS = True
+
     #: | User session token expiration in seconds.
     #: | Default is 1 hour (1*3600 seconds).
     #:

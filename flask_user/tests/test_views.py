@@ -2,6 +2,8 @@ import datetime
 
 from flask import url_for
 
+from flask_user.token_manager import TokenManager
+
 from .utils import utils_prepare_user
 
 # NB: This test MUST be the FIRST function in this file
@@ -123,6 +125,18 @@ def test_confirm_email_view(app, client):
     um.USER_AUTO_LOGIN_AFTER_CONFIRM = False
     client.get_valid_page(url)
     um.USER_AUTO_LOGIN_AFTER_CONFIRM = True
+
+    # GET with a valid purpose-bound confirm-email token (the production path)
+    purpose_token = um.token_manager.generate_token_with_purpose(
+        TokenManager.PURPOSE_CONFIRM_EMAIL, user.id)
+    url = url_for('user.confirm_email', token=purpose_token)
+    client.get_valid_page(url)
+
+    # GET with a token bound to the WRONG purpose -> rejected
+    wrong_purpose_token = um.token_manager.generate_token_with_purpose(
+        TokenManager.PURPOSE_RESET_PASSWORD, user.id)
+    url = url_for('user.confirm_email', token=wrong_purpose_token)
+    client.get_invalid_page(url, 'Invalid confirmation token.')
 
     # Verify operations
     assert user.email_confirmed_at
@@ -324,6 +338,18 @@ def test_reset_password_view(app, client):
     url = url_for('user.reset_password', token=token)
     token = um.generate_token(user.id)
     client.get_valid_page(url)
+
+    # GET with a valid purpose-bound reset-password token (the production path)
+    purpose_token = um.token_manager.generate_token_with_purpose(
+        TokenManager.PURPOSE_RESET_PASSWORD, user.id)
+    client.get_valid_page(url_for('user.reset_password', token=purpose_token))
+
+    # GET with a token bound to the WRONG purpose -> rejected
+    wrong_purpose_token = um.token_manager.generate_token_with_purpose(
+        TokenManager.PURPOSE_CONFIRM_EMAIL, user.id)
+    client.get_invalid_page(
+        url_for('user.reset_password', token=wrong_purpose_token),
+        'Your reset password token is invalid')
 
     # POST with USER_AUTO_LOGIN_AFTER_RESET_PASSWORD=False
     url = url_for('user.reset_password', token=token)

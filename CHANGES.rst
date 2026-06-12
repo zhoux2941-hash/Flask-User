@@ -22,6 +22,18 @@ For all of the above we finally had to break compatibility with **v0.6 (stable)*
 For non-customized Flask-User apps, the porting is relatively straightforward.
 See the 'Porting from v0.6 to v1.0+' section in our docs.
 
+* v1.0.2.4:
+    * Added a purpose/version protocol to the ``TokenManager`` so that
+      email-confirmation, reset-password, invitation and session tokens can no
+      longer be substituted for one another. The new
+      ``generate_token_with_purpose()`` and ``verify_token_with_purpose()``
+      methods embed a protocol version and a ``purpose`` into each token and
+      reject tokens that are presented for the wrong purpose or carry an
+      unsupported protocol version.
+    * Added the ``USER_TOKEN_ACCEPT_LEGACY_TOKENS`` setting (default ``True``),
+      which keeps accepting tokens generated before the purpose/version protocol
+      during an upgrade window. Set it to ``False`` once old tokens have expired
+      to enforce strict token-purpose boundaries on every token.
 * v1.0.2.3:
     * Display "flash" message when change password fails
       (see `#239 <https://github.com/lingthio/Flask-User/issues/239>`_).

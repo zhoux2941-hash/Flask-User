@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/test_token_manager.py flask_user/tests/test_views.py flask_user/tests/test_misc.py -q)",
+      "Bash(python -m pytest flask_user/tests/test_token_manager.py flask_user/tests/test_views.py -q)",
+      "Bash(python -m pytest flask_user/tests/test_token_manager.py::test_invalid_token_returns_none)",
+      "Bash(python -m pytest flask_user/tests/ -q)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py::test_invalid_misc -q)",
+      "Bash(python -m pytest flask_user/tests/test_roles.py::test_decorators -q)",
+      "Bash(python -m pytest flask_user/tests/test_views.py::test_login_view -q)",
+      "Bash(python -m pytest flask_user/tests/test_invalid_forms.py::test_invalid_misc --tb=long)"
+    ]
+  }
+}

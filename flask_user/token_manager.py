@@ -24,6 +24,32 @@ class TokenManager(object):
     INTEGER_PREFIX = '~'
     SEPARATOR = '|'
 
+    # *** Token purpose/version protocol ***
+
+    # A "versioned" token embeds two extra data items ahead of the caller's data
+    # items: a protocol-version header and a ``purpose`` string. This lets a token
+    # that was issued for one purpose (e.g. password reset) be rejected when it is
+    # presented for another (e.g. email confirmation), and lets the token encoding
+    # be upgraded in the future by bumping the version while still accepting older
+    # versions during a transition window.
+
+    # The header item is ``TOKEN_HEADER_PREFIX + str(version)`` (e.g. ``'$1'``).
+    # ``'$'`` is used because a legacy token never starts its first data item with
+    # it (legacy first items are always integers, encoded with the ``'~'`` prefix).
+    TOKEN_HEADER_PREFIX = '$'
+
+    # Protocol version stamped onto newly generated tokens.
+    CURRENT_TOKEN_VERSION = 1
+
+    # Protocol versions accepted during verification (allows transitional upgrades).
+    SUPPORTED_TOKEN_VERSIONS = (1,)
+
+    # Token purposes -- the protocol boundary between the different token types.
+    PURPOSE_USER_SESSION = 'user-session'
+    PURPOSE_CONFIRM_EMAIL = 'confirm-email'
+    PURPOSE_RESET_PASSWORD = 'reset-password'
+    PURPOSE_INVITE_USER = 'invite-user'
+
     # *** Public methods ***
 
     def __init__(self, app):
@@ -76,6 +102,28 @@ class TokenManager(object):
         token = self.encrypt_string(concatenated_str)
         return token
 
+    def generate_token_with_purpose(self, purpose, *args):
+        """ Generate a token that is bound to a specific ``purpose``.
+
+        Works like :meth:`generate_token`, but embeds a protocol version and a
+        ``purpose`` string ahead of ``*args``. :meth:`verify_token_with_purpose`
+        only accepts a token whose embedded purpose matches the expected purpose,
+        which prevents confirm/invite/reset/session tokens from being used in
+        place of one another.
+
+        ``purpose`` is typically one of the ``TokenManager.PURPOSE_*`` constants.
+
+        Example:
+
+        ::
+
+            token = token_manager.generate_token_with_purpose(
+                TokenManager.PURPOSE_RESET_PASSWORD, user.id)
+        """
+        self._validate_purpose(purpose)
+        header = self.TOKEN_HEADER_PREFIX + str(self.CURRENT_TOKEN_VERSION)
+        return self.generate_token(header, purpose, *args)
+
     def verify_token(self, token, expiration_in_seconds=None):
         """ Verify token signature, verify token expiration, and decrypt token.
 
@@ -111,6 +159,74 @@ class TokenManager(object):
             data_items = None
 
         return data_items
+
+    def verify_token_with_purpose(self, purpose, token, expiration_in_seconds=None,
+                                  accept_legacy_tokens=True):
+        """ Verify a token and ensure that it was generated for ``purpose``.
+
+        | Returns the list of caller data items (the ``*args`` that were passed to
+            :meth:`generate_token_with_purpose`) on success.
+        | Returns None if the token is invalid, expired, of an unsupported protocol
+            version, or was generated for a different purpose.
+
+        Tokens generated before the purpose/version layer existed ("legacy tokens")
+        carry no purpose header. When ``accept_legacy_tokens`` is True (the default),
+        such tokens are accepted and their raw data items are returned as-is -- note
+        that the purpose can *not* be enforced for legacy tokens. When False, legacy
+        tokens are rejected (returns None).
+
+        This enables a smooth upgrade: keep accepting legacy tokens until the old
+        ones have expired, then reject them to enforce strict purpose boundaries on
+        every token.
+        """
+
+        # Decrypt, verify signature and expiration, and decode the data items.
+        data_items = self.verify_token(token, expiration_in_seconds)
+        if not data_items:
+            return None
+
+        # Detect a versioned token by inspecting the header item.
+        version = self._parse_token_header(data_items[0])
+
+        # Legacy token: no purpose/version header.
+        if version is None:
+            return data_items if accept_legacy_tokens else None
+
+        # Versioned token: the protocol version must be supported.
+        if version not in self.SUPPORTED_TOKEN_VERSIONS:
+            return None
+
+        # Versioned token: the embedded purpose must match the expected purpose.
+        if len(data_items) < 2 or data_items[1] != purpose:
+            return None
+
+        # Strip the header and purpose items; return the caller's data items.
+        return data_items[2:]
+
+    def _validate_purpose(self, purpose):
+        """Raise ValueError if ``purpose`` can not be safely embedded in a token."""
+        if not isinstance(purpose, str) or purpose == '':
+            raise ValueError('Token purpose must be a non-empty string.')
+        if self.SEPARATOR in purpose:
+            raise ValueError(
+                "Token purpose may not contain a '%s' character." % self.SEPARATOR)
+        if purpose[0] in (self.INTEGER_PREFIX, self.TOKEN_HEADER_PREFIX):
+            raise ValueError(
+                "Token purpose may not start with a '%s' or '%s' character."
+                % (self.INTEGER_PREFIX, self.TOKEN_HEADER_PREFIX))
+
+    def _parse_token_header(self, item):
+        """Return the protocol version encoded in a header data item.
+
+        | Returns the version (int) if ``item`` is a valid version header.
+        | Returns None if ``item`` is not a version header (i.e. a legacy token).
+        """
+        if not isinstance(item, str) or not item.startswith(self.TOKEN_HEADER_PREFIX):
+            return None
+        try:
+            return int(item[len(self.TOKEN_HEADER_PREFIX):])
+        except ValueError:
+            return None
 
     def encrypt_string(self, concatenated_str):
         """Timestamp, sign and encrypt a string into a token using ``cryptography.fernet.Fernet()``."""

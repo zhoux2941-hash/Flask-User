@@ -15,10 +15,15 @@ def app(request):
         SERVER_NAME='localhost'  # Enable url_for() without request context
     )
 
-    # Create app with test settings
-    init_app(the_app, test_config)
+    # Flask-SQLAlchemy 3.x requires an active app context for the
+    # drop_all/create_all calls that init_app() performs, so run init_app()
+    # inside a temporary application context.
+    with the_app.app_context():
+        init_app(the_app, test_config)
 
-    # Establish an application context before running the tests.
+    # Establish the long-lived application context for the tests. It is created
+    # after init_app() has configured SERVER_NAME and registered the routes, so
+    # the context's URL adapter can build URLs with url_for() outside a request.
     ctx = the_app.app_context()
     ctx.push()
 

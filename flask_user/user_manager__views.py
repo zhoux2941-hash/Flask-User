@@ -15,6 +15,7 @@ from flask_login import current_user, login_user, logout_user
 
 from .decorators import login_required
 from . import signals
+from .token_manager import TokenManager
 from .translation_utils import gettext as _    # map _() to gettext()
 
 
@@ -163,7 +164,8 @@ class UserManager__Views(object):
     def confirm_email_view(self, token):
         """ Verify email confirmation token and activate the user account."""
         # Verify token
-        data_items = self.token_manager.verify_token(
+        data_items = self.verify_token_with_purpose(
+            TokenManager.PURPOSE_CONFIRM_EMAIL,
             token,
             self.USER_CONFIRM_EMAIL_EXPIRATION)
 
@@ -445,7 +447,8 @@ class UserManager__Views(object):
 
         user_invitation = None
         if invite_token and self.db_manager.UserInvitationClass:
-            data_items = self.token_manager.verify_token(invite_token, self.USER_INVITE_EXPIRATION)
+            data_items = self.verify_token_with_purpose(
+                TokenManager.PURPOSE_INVITE_USER, invite_token, self.USER_INVITE_EXPIRATION)
             if data_items:
                 user_invitation_id = data_items[0]
                 user_invitation = self.db_manager.get_user_invitation_by_id(user_invitation_id)
@@ -555,7 +558,8 @@ class UserManager__Views(object):
         if self.call_or_get(current_user.is_authenticated):
             logout_user()
 
-        data_items = self.token_manager.verify_token(
+        data_items = self.verify_token_with_purpose(
+            TokenManager.PURPOSE_RESET_PASSWORD,
             token,
             self.USER_RESET_PASSWORD_EXPIRATION)
 
