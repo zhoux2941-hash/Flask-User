@@ -1,5 +1,6 @@
 import datetime
 
+import pytest
 from flask import url_for
 
 from .utils import utils_prepare_user
@@ -286,6 +287,108 @@ def test_register_view(app, client):
     um.USER_AUTO_LOGIN_AFTER_REGISTER = True
     url = url_for('user.register', reg_next='/')
     client.post_valid_form(url, email='register3@example.com', password='Password1')
+
+def test_register_rollback_deletes_separate_user_email(app, client):
+    # When User and UserEmail are separate classes, the registration rollback
+    # must delete BOTH. Deleting only the User leaves an orphaned UserEmail
+    # which -- because email uniqueness is enforced by lookup -- also acts as a
+    # leftover uniqueness placeholder that blocks re-registration.
+    utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+    db_adapter = db_manager.db_adapter
+    User = db_manager.UserClass
+
+    # Wire the separate-UserEmail (multiple-emails) configuration, the same way
+    # test_email_action_view does.
+    um.USER_ENABLE_MULTIPLE_EMAILS = True
+    UserEmail = app.UserEmailClass
+    db_manager.UserEmailClass = UserEmail
+
+    try:
+        # Create a User + separate UserEmail and persist them, mirroring the
+        # registration save order (UserEmail then User).
+        new_user = db_manager.add_user(
+            username='rollback_user',
+            password=um.hash_password('Password1'))
+        new_user_email = db_manager.add_user_email(
+            user=new_user, email='rollback_orphan@example.com', is_primary=True)
+        db_manager.save_user_and_user_email(new_user, new_user_email)
+        db_manager.commit()
+
+        # Both objects exist before the rollback.
+        assert db_adapter.find_first_object(User, username='rollback_user') is not None
+        assert db_adapter.find_first_object(UserEmail, email='rollback_orphan@example.com') is not None
+
+        # Roll back the registration.
+        db_manager.delete_user_and_user_email(new_user, new_user_email)
+        db_manager.commit()
+
+        # Neither the User nor the separate UserEmail is left behind ...
+        assert db_adapter.find_first_object(User, username='rollback_user') is None
+        assert db_adapter.find_first_object(UserEmail, email='rollback_orphan@example.com') is None
+
+        # ... and the email is free to be reused (no uniqueness placeholder residue).
+        reuse = UserEmail(email='rollback_orphan@example.com', is_primary=True)
+        db_adapter.add_object(reuse)
+        db_adapter.commit()
+        assert db_adapter.find_first_object(UserEmail, email='rollback_orphan@example.com') is not None
+
+        # Clean up the reuse probe.
+        db_adapter.delete_object(reuse)
+        db_adapter.commit()
+    finally:
+        # Restore UserManager settings so later tests see the single-class config.
+        um.USER_ENABLE_MULTIPLE_EMAILS = False
+        db_manager.UserEmailClass = None
+
+
+def test_register_rollback_on_email_failure(app, client, monkeypatch):
+    # When the 'registered' notification email fails to send, register_view must
+    # roll back the just-created user (no residue), surface the original error,
+    # and leave the email free to register again.
+    utils_prepare_user(app)
+
+    um = app.user_manager
+    db_manager = um.db_manager
+
+    um.USER_ENABLE_USERNAME = False
+    um.USER_ENABLE_EMAIL = True
+    um.USER_SEND_REGISTERED_EMAIL = True
+    um.USER_REQUIRE_RETYPE_PASSWORD = False
+    um.USER_REQUIRE_INVITATION = False
+    um.USER_ENABLE_CONFIRM_EMAIL = False
+
+    # Force the notification email to fail.
+    def _failing_send(*args, **kwargs):
+        raise RuntimeError('simulated email failure')
+    monkeypatch.setattr(um.email_manager, 'send_registered_email', _failing_send)
+
+    email = 'rollback_view@example.com'
+    url = url_for('user.register')
+
+    # The view re-raises the *original* send error (app.testing propagates it),
+    # proving a cleanup failure did not mask it.
+    with pytest.raises(RuntimeError, match='simulated email failure'):
+        client.client.post(url, data=dict(email=email, password='Password1'),
+                            follow_redirects=True)
+
+    # No residual User/UserEmail for that email.
+    found_user, found_user_email = db_manager.get_user_and_user_email_by_email(email)
+    assert found_user is None
+    assert found_user_email is None
+
+    # Restore the real sender and confirm the email can now be registered.
+    monkeypatch.undo()
+    client.post_valid_form(url, email=email, password='Password1')
+    found_user, _ = db_manager.get_user_and_user_email_by_email(email)
+    assert found_user is not None
+
+    # Clean up the user created by the successful retry.
+    db_manager.delete_object(found_user)
+    db_manager.commit()
+
 
 def test_resend_email_confirmation_view(app, client):
     user = utils_prepare_user(app)

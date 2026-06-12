@@ -217,6 +217,28 @@ class DBManager(object):
             self.db_adapter.save_object(user_email)
         self.db_adapter.save_object(user)
 
+    def delete_user_and_user_email(self, user, user_email):
+        """Delete the User and UserEmail object.
+
+        Reverses ``save_user_and_user_email()``. When User and UserEmail are
+        separate classes, BOTH must be deleted: deleting only the User would
+        leave an orphaned UserEmail behind. Because email uniqueness is
+        enforced by lookup (not only by a DB constraint), that orphan also acts
+        as a leftover uniqueness placeholder that blocks re-registration.
+
+        This matters for object-based adapters (Mongo/Pynamo/Dynamo), which
+        persist on ``add_object()``/``save_object()`` and treat ``commit()`` as
+        a no-op -- so the objects are already stored before this is called -- as
+        well as for session-based adapters (SQLAlchemy), where a separate
+        UserEmail row is not cascade-deleted by deleting the User."""
+        # Delete the child (UserEmail) before the parent (User), so session-based
+        # adapters with enforced foreign keys don't fail on the parent delete.
+        # The 'user_email is not user' guard avoids a double-delete in the
+        # single-class configuration, where add_user_email() returns the User.
+        if self.UserEmailClass and user_email is not user:
+            self.db_adapter.delete_object(user_email)
+        self.db_adapter.delete_object(user)
+
     def user_has_confirmed_email(self, user):
         """| Return True if user has a confirmed email.
         | Return False otherwise."""

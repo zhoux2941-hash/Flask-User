@@ -484,15 +484,26 @@ class UserManager__Views(object):
             self.db_manager.save_user_and_user_email(user, user_email)
             self.db_manager.commit()
 
-            # Send 'registered' email and delete new User object if send fails
+            # Send 'registered' email and roll back the new User/UserEmail if send fails
             if self.USER_SEND_REGISTERED_EMAIL:
                 try:
                     # Send 'confirm email' or 'registered' email
                     self._send_registered_email(user, user_email, request_email_confirmation)
-                except Exception as e:
-                    # delete new User object if send  fails
-                    self.db_manager.delete_object(user)
-                    self.db_manager.commit()
+                except Exception:
+                    # Roll back the just-created registration so a failed
+                    # notification email does not leave an orphaned User or
+                    # UserEmail -- and thus a leftover uniqueness placeholder --
+                    # behind. This deletes both objects under session-based and
+                    # object-based adapters alike. The invitation is left intact:
+                    # it is consumed by token (not mutated here), so the same
+                    # token stays valid for a retry.
+                    try:
+                        self.db_manager.delete_user_and_user_email(user, user_email)
+                        self.db_manager.commit()
+                    except Exception:
+                        # A cleanup failure must not mask the original send error.
+                        pass
+                    # Re-raise the original send exception (still being handled).
                     raise
 
             # Send user_registered signal
