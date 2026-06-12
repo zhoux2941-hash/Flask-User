@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest flask_user/tests/ -x -v)",
+      "Bash(python -m pytest flask_user/tests/test_views.py -x -v)",
+      "Bash(python:*)",
+      "Bash(git stash:*)"
+    ]
+  }
+}

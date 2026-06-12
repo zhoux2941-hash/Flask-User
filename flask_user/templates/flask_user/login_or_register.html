@@ -36,6 +36,7 @@
     {% endif %}
 
 </div>
+{% if user_manager.USER_ENABLE_REGISTER %}
 <div class="col-sm-6">
 
 <h1>{%trans%}Register{%endtrans%}</h1>
@@ -62,5 +63,6 @@
 </form>
 
 </div>
+{% endif %}
 </div>
 {% endblock %}

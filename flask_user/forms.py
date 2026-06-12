@@ -115,6 +115,10 @@ class ChangeUsernameForm(FlaskForm):
     def validate(self):
         user_manager =  current_app.user_manager
 
+        # Feature gate: reject when change-username is disabled
+        if not user_manager.USER_ENABLE_CHANGE_USERNAME:
+            return False
+
         # # Add custom username validator if needed
         # has_been_added = False
         # for v in self.new_username.validators:
@@ -260,6 +264,11 @@ class RegisterForm(FlaskForm):
     def validate(self):
         # remove certain form fields depending on user manager config
         user_manager =  current_app.user_manager
+
+        # Feature gate: reject when registration is disabled
+        if not user_manager.USER_ENABLE_REGISTER:
+            return False
+
         if not user_manager.USER_ENABLE_USERNAME:
             delattr(self, 'username')
         if not user_manager.USER_ENABLE_EMAIL:
@@ -296,6 +305,15 @@ class ForgotPasswordForm(FlaskForm):
         ])
     submit = SubmitField(_('Send reset password email'))
 
+    def validate(self):
+        user_manager = current_app.user_manager
+
+        # Feature gate: reject when forgot-password is disabled
+        if not user_manager.USER_ENABLE_FORGOT_PASSWORD:
+            return False
+
+        return super(ForgotPasswordForm, self).validate()
+
     def validate_email(form, field):
         user_manager =  current_app.user_manager
         if user_manager.USER_SHOW_EMAIL_DOES_NOT_EXIST:
@@ -327,6 +345,11 @@ class ResetPasswordForm(FlaskForm):
     def validate(self):
         # Use feature config to remove unused form fields
         user_manager =  current_app.user_manager
+
+        # Feature gate: reject when forgot-password (reset) is disabled
+        if not user_manager.USER_ENABLE_FORGOT_PASSWORD:
+            return False
+
         if not user_manager.USER_REQUIRE_RETYPE_PASSWORD:
             delattr(self, 'retype_password')
         # # Add custom password validator if needed

@@ -16,13 +16,16 @@ def app(request):
     )
 
     # Create app with test settings
-    init_app(the_app, test_config)
-
-    # Establish an application context before running the tests.
+    # Push app context BEFORE init so that db operations (drop/create tables) work.
     ctx = the_app.app_context()
     ctx.push()
+    # Also push a test request context so url_for() works outside of views.
+    req_ctx = the_app.test_request_context()
+    req_ctx.push()
+    init_app(the_app, test_config)
 
     def teardown():
+        req_ctx.pop()
         ctx.pop()
 
     request.addfinalizer(teardown)

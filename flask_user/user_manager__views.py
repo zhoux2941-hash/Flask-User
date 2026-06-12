@@ -10,7 +10,7 @@ try:
 except ImportError:
     from urllib import quote, unquote          # Python 2
 
-from flask import current_app, flash, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_user, logout_user
 
 from .decorators import login_required
@@ -128,6 +128,11 @@ class UserManager__Views(object):
     @login_required
     def change_username_view(self):
         """ Prompt for new username and old password and change the user's username."""
+
+        # Feature gate: canonical check – route stub also guards, but this
+        # ensures the view is safe even when called directly.
+        if not self.USER_ENABLE_CHANGE_USERNAME:
+            abort(404)
 
         # Initialize form
         form = self.ChangeUsernameFormClass(request.form)
@@ -261,6 +266,10 @@ class UserManager__Views(object):
 
     def forgot_password_view(self):
         """Prompt for email and send reset password email."""
+
+        # Feature gate: canonical check
+        if not self.USER_ENABLE_FORGOT_PASSWORD:
+            abort(404)
 
         # Initialize form
         form = self.ForgotPasswordFormClass(request.form)
@@ -428,6 +437,10 @@ class UserManager__Views(object):
     def register_view(self):
         """ Display registration form and create new User."""
 
+        # Feature gate: canonical check
+        if not self.USER_ENABLE_REGISTER:
+            abort(404)
+
         safe_next_url = self._get_safe_next_url('next', self.USER_AFTER_LOGIN_ENDPOINT)
         safe_reg_next_url = self._get_safe_next_url('reg_next', self.USER_AFTER_REGISTER_ENDPOINT)
 
@@ -550,8 +563,12 @@ class UserManager__Views(object):
 
     def reset_password_view(self, token):
         """ Verify the password reset token, Prompt for new password, and set the user's password."""
-        # Verify token
 
+        # Feature gate: canonical check
+        if not self.USER_ENABLE_FORGOT_PASSWORD:
+            abort(404)
+
+        # Verify token
         if self.call_or_get(current_user.is_authenticated):
             logout_user()
 
