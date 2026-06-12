@@ -33,6 +33,10 @@ class UserManager__Settings(object):
     #: | Allow users to change their password.
     USER_ENABLE_CHANGE_PASSWORD = True
 
+    #: | Allow users to deactivate their own account.
+    #: | Depends on USER_ENABLE_EMAIL=True.
+    USER_ENABLE_DEACTIVATE_ACCOUNT = True
+
     #: | Enable email confirmation emails to be sent.
     #: | Depends on USER_ENABLE_EMAIL=True.
     USER_ENABLE_CONFIRM_EMAIL = True
@@ -159,6 +163,10 @@ class UserManager__Settings(object):
     #: | Default is 2 days (2*24*3600 seconds).
     USER_RESET_PASSWORD_EXPIRATION = 2*24*3600
 
+    #: | Reactivate account token expiration in seconds.
+    #: | Default is 30 days (30*24*3600 seconds).
+    USER_REACTIVATE_EXPIRATION = 30*24*3600
+
     #: | User session token expiration in seconds.
     #: | Default is 1 hour (1*3600 seconds).
     #:
@@ -195,6 +203,8 @@ class UserManager__Settings(object):
     USER_MANAGE_EMAILS_URL = '/user/manage-emails' #:
     USER_REGISTER_URL = '/user/register' #:
     USER_RESEND_EMAIL_CONFIRMATION_URL = '/user/resend-email-confirmation' #:
+    USER_DEACTIVATE_ACCOUNT_URL = '/user/deactivate' #:
+    USER_REACTIVATE_ACCOUNT_URL = '/user/reactivate/<token>' #:
 
     #: .. This hack shows a header above the _next_ section
     #: .. code-block:: none
@@ -204,6 +214,7 @@ class UserManager__Settings(object):
 
     USER_CHANGE_PASSWORD_TEMPLATE = 'flask_user/change_password.html' #:
     USER_CHANGE_USERNAME_TEMPLATE = 'flask_user/change_username.html' #:
+    USER_DEACTIVATE_ACCOUNT_TEMPLATE = 'flask_user/deactivate_account.html' #:
     USER_EDIT_USER_PROFILE_TEMPLATE = 'flask_user/edit_user_profile.html' #:
     USER_FORGOT_PASSWORD_TEMPLATE = 'flask_user/forgot_password.html' #:
     USER_INVITE_USER_TEMPLATE = 'flask_user/invite_user.html' #:
@@ -224,6 +235,7 @@ class UserManager__Settings(object):
     USER_PASSWORD_CHANGED_EMAIL_TEMPLATE = 'flask_user/emails/password_changed' #:
     USER_REGISTERED_EMAIL_TEMPLATE = 'flask_user/emails/registered' #:
     USER_RESET_PASSWORD_EMAIL_TEMPLATE = 'flask_user/emails/reset_password' #:
+    USER_REACTIVATE_EMAIL_TEMPLATE = 'flask_user/emails/reactivate' #:
 
     #: .. This hack shows a header above the _next_ section
     #: .. code-block:: none
@@ -234,11 +246,13 @@ class UserManager__Settings(object):
     USER_AFTER_CHANGE_PASSWORD_ENDPOINT = '' #:
     USER_AFTER_CHANGE_USERNAME_ENDPOINT = '' #:
     USER_AFTER_CONFIRM_ENDPOINT = '' #:
+    USER_AFTER_DEACTIVATE_ACCOUNT_ENDPOINT = '' #:
     USER_AFTER_EDIT_USER_PROFILE_ENDPOINT = '' #:
     USER_AFTER_FORGOT_PASSWORD_ENDPOINT = '' #:
     USER_AFTER_LOGIN_ENDPOINT = '' #:
     USER_AFTER_LOGOUT_ENDPOINT = '' #:
     USER_AFTER_REGISTER_ENDPOINT = '' #:
+    USER_AFTER_REACTIVATE_ACCOUNT_ENDPOINT = '' #:
     USER_AFTER_RESEND_EMAIL_CONFIRMATION_ENDPOINT = '' #:
     USER_AFTER_RESET_PASSWORD_ENDPOINT = '' #:
     USER_AFTER_INVITE_ENDPOINT = '' #:

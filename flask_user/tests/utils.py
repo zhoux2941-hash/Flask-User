@@ -26,4 +26,7 @@ def utils_prepare_user(app):
     db_adapter.save_object(test_user)
     db_adapter.commit()
 
+    # Expire all cached objects so subsequent queries get fresh data
+    app.db.session.expire_all()
+
     return test_user

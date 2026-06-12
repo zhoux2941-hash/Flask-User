@@ -171,6 +171,28 @@ class EmailManager(object):
             self.user_manager.USER_USERNAME_CHANGED_EMAIL_TEMPLATE,
         )
 
+    def send_reactivate_email(self, user, user_email):
+        """Send the 'reactivate your account' email."""
+
+        # Verify config settings
+        if not self.user_manager.USER_ENABLE_EMAIL: return
+        if not self.user_manager.USER_ENABLE_DEACTIVATE_ACCOUNT: return
+
+        # The reactivate email is sent to a specific user_email.email or user.email
+        email = user_email.email if user_email else user.email
+
+        # Generate a reactivate_link
+        token = self.user_manager.generate_token(user.id)
+        reactivate_link = url_for('user.reactivate_account', token=token, _external=True)
+
+        # Render email from templates and send it via the configured EmailAdapter
+        self._render_and_send_email(
+            email,
+            user,
+            self.user_manager.USER_REACTIVATE_EMAIL_TEMPLATE,
+            reactivate_link=reactivate_link,
+        )
+
     def _render_and_send_email(self, email, user, template_filename, **kwargs):
         # Add some variables to the template context
         kwargs['app_name'] = self.user_manager.USER_APP_NAME

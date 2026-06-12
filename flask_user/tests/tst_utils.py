@@ -28,6 +28,14 @@ def response_has_no_errors(response):
         print(response.data)
     return not has_errors
 
+def _make_internal_url(url):
+    """Strip scheme and host from url_for() output to get internal path."""
+    if url.startswith('http://') or url.startswith('https://'):
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        return parsed.path + ('?' + parsed.query if parsed.query else '')
+    return url
+
 class TstClient(object):
     """
     Utility class for tests
@@ -40,6 +48,7 @@ class TstClient(object):
         """
         GET url and assert that the response contains no errors.
         """
+        url = _make_internal_url(url)
         response = self.client.get(url, follow_redirects=True)
         assert response.status_code == 200, "GET %s returned %d" % (url, response.status_code)
         assert response_has_no_errors(response), "GET %s returned an error" % url
@@ -49,6 +58,7 @@ class TstClient(object):
         """
         GET url and assert that the response contains an expected error.
         """
+        url = _make_internal_url(url)
         response = self.client.get(url, follow_redirects=True)
         assert response.status_code == 200, "POST %s returned %d" % (url, response.status_code)
         response_has_error = response_has_string(response, expected_error)
@@ -61,6 +71,7 @@ class TstClient(object):
         """
         POST url and assert that the response contains no errors.
         """
+        url = _make_internal_url(url)
         response = self.client.post(url, data=kwargs, follow_redirects=True)
         assert response.status_code == 200, "POST %s returned %d" % (url, response.status_code)
         assert response_has_no_errors(response), "post_valid_form(%s) returned an error" % url
@@ -70,6 +81,7 @@ class TstClient(object):
         """
         POST url and assert that the response contains an expected error.
         """
+        url = _make_internal_url(url)
         response = self.client.post(url, data=kwargs, follow_redirects=True)
         assert response.status_code == 200, "POST %s returned %d" % (url, response.status_code)
         response_has_error = response_has_string(response, expected_error)
@@ -82,14 +94,14 @@ class TstClient(object):
         """
         Log new user in with username/password or email/password.
         """
-        url = url_for('user.login')
+        url = _make_internal_url(url_for('user.login'))
         return self.post_valid_form(url, **kwargs)
 
     def logout(self, **kwargs):
         """
         Log current user out.
         """
-        url = url_for('user.logout')
+        url = _make_internal_url(url_for('user.logout'))
         response = self.client.get(url, follow_redirects=True)
         assert response.status_code == 200
 

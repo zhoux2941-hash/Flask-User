@@ -15,12 +15,15 @@ def app(request):
         SERVER_NAME='localhost'  # Enable url_for() without request context
     )
 
-    # Create app with test settings
-    init_app(the_app, test_config)
+    # Set SERVER_NAME before app context is pushed so url_adapter is created correctly
+    the_app.config['SERVER_NAME'] = test_config['SERVER_NAME']
 
     # Establish an application context before running the tests.
     ctx = the_app.app_context()
     ctx.push()
+
+    # Create app with test settings
+    init_app(the_app, test_config)
 
     def teardown():
         ctx.pop()
@@ -70,3 +73,11 @@ def session(db, request):
 def client(app, db, request):
     return TstClient(app.test_client(), db)
 
+
+@pytest.fixture(autouse=True)
+def reset_client_session(app, client, request):
+    """Reset the test client between tests to prevent state leakage."""
+    # Create a fresh test client for each test to avoid session state leakage
+    client.client = app.test_client()
+    # Expire all SQLAlchemy session objects to get fresh data from DB
+    app.db.session.expire_all()

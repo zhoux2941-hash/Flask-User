@@ -45,3 +45,9 @@ user_reset_password = _signals.signal('user.user_reset_password')
 # Signal sent just after a user sent an invitation  # TODO: Not yet implemented
 user_sent_invitation = _signals.signal('user.user_sent_invitation')
 
+# Sent when a user deactivated their account
+user_deactivated = _signals.signal('user.user_deactivated')
+
+# Sent when a user reactivated their account
+user_reactivated = _signals.signal('user.user_reactivated')
+

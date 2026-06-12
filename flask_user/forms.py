@@ -144,6 +144,27 @@ class EditUserProfileForm(FlaskForm):
     submit = SubmitField(_('Update'))
 
 
+class DeactivateAccountForm(FlaskForm):
+    """Deactivate account form."""
+    password = PasswordField(_('Current Password'), validators=[
+        validators.DataRequired(_('Password is required')),
+    ])
+    submit = SubmitField(_('Deactivate my account'))
+
+    def validate(self):
+        # Validate field-validators
+        if not super(DeactivateAccountForm, self).validate(): return False
+
+        # Verify current_user and current_password
+        user_manager = current_app.user_manager
+        if not current_user or not user_manager.verify_password(self.password.data, current_user.password):
+            self.password.errors.append(_('Password is incorrect'))
+            return False
+
+        # All is well
+        return True
+
+
 class LoginForm(FlaskForm):
     """Login form."""
     next = HiddenField()         # for login.html

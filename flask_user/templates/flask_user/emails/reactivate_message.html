@@ -1,0 +1,12 @@
+{% extends 'flask_user/emails/base_message.html' %}
+
+{% block message %}
+
+<p>Your account has been deactivated.</p>
+
+<p>If you would like to reactivate your account, please click on the link below:<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a href="{{ reactivate_link }}">Reactivate my account</a>.</p>
+
+<p>If you did not deactivate your account, please contact support.</p>
+
+{% endblock %}
