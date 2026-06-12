@@ -14,6 +14,7 @@ from flask import current_app, flash, redirect, render_template, request, url_fo
 from flask_login import current_user, login_user, logout_user
 
 from .decorators import login_required
+from .invitation import InvitationStatus, is_valid_invitation
 from . import signals
 from .translation_utils import gettext as _    # map _() to gettext()
 
@@ -328,7 +329,8 @@ class UserManager__Views(object):
                 flash("User with that email has already registered", "error")
                 return redirect(url_for('user.invite_user'))
 
-            # Add UserInvitation
+            # Add UserInvitation with status=pending (set automatically by
+            # db_manager.add_user_invitation when the model supports it).
             user_invitation = self.db_manager.add_user_invitation(
                 email=email,
                 invited_by_user_id=current_user.id)
@@ -338,10 +340,23 @@ class UserManager__Views(object):
                 # Send invite_user email
                 self.email_manager.send_invite_user_email(current_user, user_invitation)
             except Exception as e:
-                # delete new UserInvitation object if send fails
-                self.db_manager.delete_object(user_invitation)
-                self.db_manager.commit()
-                raise
+                # --- Compensation (backend-agnostic) ---
+                # Instead of deleting the invitation record (which behaves
+                # differently across SQL / Mongo / Pynamo), we mark it as
+                # *failed*.  The record is preserved for auditing and the
+                # status update uses the same save_object+commit path on
+                # every backend.
+                self.db_manager.set_invitation_status(
+                    user_invitation, InvitationStatus.FAILED)
+                current_app.logger.error(
+                    "Invitation email to %s failed: %s", email, e)
+                flash(_('Failed to send invitation email. Please try again.'),
+                      'error')
+                return redirect(url_for('user.invite_user'))
+
+            # Mark invitation as sent
+            self.db_manager.set_invitation_status(
+                user_invitation, InvitationStatus.SENT)
 
             # Send sent_invitation signal
             signals \
@@ -450,6 +465,15 @@ class UserManager__Views(object):
                 user_invitation_id = data_items[0]
                 user_invitation = self.db_manager.get_user_invitation_by_id(user_invitation_id)
 
+            # When the model carries lifecycle fields, also verify that the
+            # invitation is in a consumable state (status=SENT, not expired,
+            # not already accepted or revoked).  Legacy models without the
+            # ``status`` attribute fall through to the original token-only
+            # check for backwards compatibility.
+            if user_invitation and hasattr(user_invitation, 'status'):
+                if not is_valid_invitation(user_invitation, self.USER_INVITE_EXPIRATION):
+                    user_invitation = None
+
             if not user_invitation:
                 flash("Invalid invitation token", "error")
                 return redirect(url_for('user.login'))
@@ -483,6 +507,11 @@ class UserManager__Views(object):
 
             self.db_manager.save_user_and_user_email(user, user_email)
             self.db_manager.commit()
+
+            # Mark invitation as accepted so it cannot be reused.
+            if user_invitation:
+                self.db_manager.set_invitation_status(
+                    user_invitation, InvitationStatus.ACCEPTED)
 
             # Send 'registered' email and delete new User object if send fails
             if self.USER_SEND_REGISTERED_EMAIL:

@@ -5,7 +5,9 @@
 # Copyright (c) 2013 Ling Thio
 
 from .db_adapters import PynamoDbAdapter, DynamoDbAdapter, MongoDbAdapter, SQLDbAdapter
+from .invitation import InvitationStatus
 from flask_user import current_user, ConfigError
+from datetime import datetime
 
 class DBManager(object):
     """Manage DB objects."""
@@ -120,10 +122,54 @@ class DBManager(object):
         return user_email
 
     def add_user_invitation(self, **kwargs):
-        """Add a UserInvitation object, with properties specified in ``**kwargs``."""
+        """Add a UserInvitation object, with properties specified in ``**kwargs``.
+
+        If the model carries lifecycle fields (``status``, ``created_at``),
+        they are initialised automatically:
+
+        * ``status``  → ``InvitationStatus.PENDING``
+        * ``created_at`` → ``datetime.utcnow()``
+        """
         user_invitation = self.UserInvitationClass(**kwargs)
         self.db_adapter.add_object(user_invitation)
+
+        # Initialise lifecycle fields when the model defines them.
+        # This keeps backwards compatibility with models that don't
+        # include InvitationMixin yet.
+        if hasattr(user_invitation, 'status'):
+            user_invitation.status = kwargs.get('status', InvitationStatus.PENDING)
+        if hasattr(user_invitation, 'created_at'):
+            user_invitation.created_at = kwargs.get('created_at', datetime.utcnow())
+
         return user_invitation
+
+    def set_invitation_status(self, user_invitation, status):
+        """Transition *user_invitation* to *status* and persist the change.
+
+        This is the **single** code path used by every backend to advance
+        the invitation state machine.  It replaces the old
+        "delete-on-failure" compensation pattern with an explicit status
+        update that works identically for SQL (session-tracked),
+        MongoEngine (``object.save()``), and PynamoDB (``object.save()``).
+
+        If the model does not carry a ``status`` attribute (legacy models
+        without :class:`InvitationMixin`), this method is a no-op so that
+        the calling code does not need to branch.
+
+        Args:
+            user_invitation: The ``UserInvitation`` instance to update.
+            status (str): One of :class:`InvitationStatus` values.
+        """
+        if status not in InvitationStatus.ALL:
+            raise ValueError(
+                "Invalid invitation status %r; expected one of %s"
+                % (status, ', '.join(InvitationStatus.ALL))
+            )
+        if not hasattr(user_invitation, 'status'):
+            return  # Legacy model — skip silently
+        user_invitation.status = status
+        self.db_adapter.save_object(user_invitation)
+        self.db_adapter.commit()
 
     def commit(self):
         """Commit session-based objects to the database."""

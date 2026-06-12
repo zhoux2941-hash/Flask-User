@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"from flask_user import InvitationStatus, InvitationMixin, is_valid_invitation; print\\(''Import OK''\\); print\\(''Statuses:'', InvitationStatus.ALL\\)\")",
+      "Bash(python -m pytest flask_user/tests/test_views.py -v --timeout=30)",
+      "Bash(python -m pytest flask_user/tests/test_views.py -v)"
+    ]
+  }
+}

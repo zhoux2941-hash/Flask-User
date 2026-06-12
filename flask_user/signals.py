@@ -42,6 +42,6 @@ user_registered = _signals.signal('user.user_registered')
 # Signal sent just after a password was reset
 user_reset_password = _signals.signal('user.user_reset_password')
 
-# Signal sent just after a user sent an invitation  # TODO: Not yet implemented
+# Signal sent just after a user sent an invitation
 user_sent_invitation = _signals.signal('user.user_sent_invitation')
 

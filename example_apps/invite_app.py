@@ -3,7 +3,7 @@ from flask import Flask, redirect, render_template_string, request, url_for
 from flask_babelex import Babel
 from flask_sqlalchemy import SQLAlchemy
 from flask_user import confirmed_email_required, utils, login_required, \
-                        UserManager, UserMixin
+                        UserManager, UserMixin, InvitationMixin
 from flask_user.signals import user_sent_invitation, user_registered
 
 # Use a Class-based config to avoid needing a 2nd file
@@ -72,7 +72,7 @@ def create_app(test_config=None):                   # For automated tests
         first_name = db.Column(db.String(100, collation='NOCASE'), nullable=False, server_default='')
         last_name = db.Column(db.String(100, collation='NOCASE'), nullable=False, server_default='')
 
-    class UserInvitation(db.Model):
+    class UserInvitation(db.Model, InvitationMixin):
         __tablename__ = 'user_invitations'
         id = db.Column(db.Integer, primary_key=True)
         # UserInvitation email information. The collation='NOCASE' is required

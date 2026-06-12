@@ -2,7 +2,7 @@ import os
 import datetime
 from flask import Flask, render_template_string, request
 from flask_babelex import Babel
-from flask_user import login_required, roles_required, UserManager, UserMixin
+from flask_user import login_required, roles_required, UserManager, UserMixin, InvitationMixin
 
 ORM_type = 'SQLAlchemy'   # SQLAlchemy  or MongoEngine
 # ORM_type = 'MongoEngine'   # SQLAlchemy  or MongoEngine
@@ -93,7 +93,7 @@ if ORM_type=='SQLAlchemy':
         email_confirmed_at = db.Column(db.DateTime())
         is_primary = db.Column(db.Boolean(), nullable=False, default=False)
 
-    class UserInvitation(db.Model):
+    class UserInvitation(db.Model, InvitationMixin):
         __tablename__ = 'user_invitations'
         id = db.Column(db.Integer, primary_key=True)
         email = db.Column(db.String(255), nullable=False)
